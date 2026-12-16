@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -22,15 +23,12 @@ import android.service.notification.NotificationListenerService
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateUtils
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -43,9 +41,11 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.dynamicisland.ai.RobotCompanionCoordinator
 import com.example.dynamicisland.animation.IslandSpringAnimator
 import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
+import com.example.dynamicisland.model.IslandAccessoryState
 import com.example.dynamicisland.model.IslandBatteryState
 import com.example.dynamicisland.model.IslandCommand
 import com.example.dynamicisland.model.IslandDisplayMode
@@ -54,9 +54,15 @@ import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.MediaCommand
+import com.example.dynamicisland.model.RobotCompanionState
+import com.example.dynamicisland.model.RobotGesture
+import com.example.dynamicisland.model.RobotMood
 import com.example.dynamicisland.util.PermissionHelper
 import com.example.dynamicisland.view.EqualizerView
 import com.example.dynamicisland.view.ReplyEditText
+import com.example.dynamicisland.view.RobotArmView
+import com.example.dynamicisland.view.RobotFaceView
+import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,21 +71,24 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
  * Persistent foreground overlay service that renders the XML-based Dynamic Island capsule
- * above all apps. Automatically upgrades to TYPE_ACCESSIBILITY_OVERLAY when
- * DynamicIslandAccessibilityService is enabled so the capsule renders above the system status bar
- * and receives touches cleanly in the punch-hole area, with safe status-bar clearance fallback
- * when running in standard TYPE_APPLICATION_OVERLAY mode.
+ * above all apps. Supports AMOLED anti-burn-in protection, fluid damped-spring morphing,
+ * inline messaging replies, universal media controls, audio accessory alerts, and smart
+ * landscape orientation (floating top-center banner for regular notifications; vertical
+ * side-edge pill for system notifications & Live Activities).
  */
 class DynamicIslandOverlayService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private lateinit var appWindowManager: WindowManager
+    private lateinit var geometry: IslandOverlayGeometry
+    private lateinit var audioAccessoryObserver: IslandAudioAccessoryObserver
     private var attachedWindowManager: WindowManager? = null
     private var isUsingAccessibilityLayer = false
 
@@ -96,21 +105,46 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var rootTouchCatcher: View
     private lateinit var pillContainer: View
     private lateinit var compactLayout: View
+    private lateinit var compactLandscapeLayout: View
     private lateinit var expandedLayout: View
+    private lateinit var verticalExpandedLayout: View
 
-    // Compact slots
+    // Portrait compact slots
     private lateinit var compactLeftIcon: ImageView
+    private lateinit var compactRobotFace: RobotFaceView
+    private lateinit var compactRobotSpeech: TextView
+    private lateinit var compactRobotArm: RobotArmView
     private lateinit var compactEqualizer: EqualizerView
     private lateinit var compactRightText: TextView
     private lateinit var compactUnreadDot: View
 
-    // Expanded panels
+    // Landscape compact vertical slots
+    private lateinit var compactLandTopIcon: ImageView
+    private lateinit var compactLandRobotFace: RobotFaceView
+    private lateinit var compactLandRobotArm: RobotArmView
+    private lateinit var compactLandEqualizer: EqualizerView
+    private lateinit var compactLandBottomText: TextView
+    private lateinit var compactLandUnreadDot: View
+
+    // Horizontal expanded panels (Portrait & Landscape Floating Banner)
     private lateinit var notificationPanel: View
     private lateinit var mediaPanel: View
     private lateinit var chargingPanel: View
+    private lateinit var accessoryPanel: View
     private lateinit var timerPanel: View
     private lateinit var quickActionsPanel: View
+    private lateinit var robotPanel: View
     private lateinit var idlePanel: View
+
+    // Landscape vertical expanded panels
+    private lateinit var vertNotifPanel: View
+    private lateinit var vertMediaPanel: View
+    private lateinit var vertChargingPanel: View
+    private lateinit var vertAccessoryPanel: View
+    private lateinit var vertTimerPanel: View
+    private lateinit var vertQuickActionsPanel: View
+    private lateinit var vertRobotPanel: View
+    private lateinit var vertIdlePanel: View
 
     // Notification + Quick Reply views
     private lateinit var ivNotifAppIcon: ImageView
@@ -127,6 +161,13 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var btnNotifDismiss: View
     private lateinit var btnNotifCollapse: View
 
+    // Vertical Notification views
+    private lateinit var ivVertNotifIcon: ImageView
+    private lateinit var tvVertNotifSender: TextView
+    private lateinit var tvVertNotifMessage: TextView
+    private lateinit var btnVertNotifOpen: View
+    private lateinit var btnVertNotifDismiss: View
+
     // Media panel views
     private lateinit var mediaHeaderClickable: View
     private lateinit var ivMediaArt: ImageView
@@ -138,11 +179,36 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var btnMediaNext: ImageButton
     private lateinit var btnMediaCollapse: ImageButton
 
+    // Vertical Media views
+    private lateinit var vertMediaHeaderClickable: View
+    private lateinit var ivVertMediaArt: ImageView
+    private lateinit var tvVertMediaTitle: TextView
+    private lateinit var tvVertMediaArtist: TextView
+    private lateinit var vertMediaEqualizer: EqualizerView
+    private lateinit var btnVertMediaPrev: ImageButton
+    private lateinit var btnVertMediaPlayPause: ImageButton
+    private lateinit var btnVertMediaNext: ImageButton
+    private lateinit var btnVertMediaCollapse: ImageButton
+
     // Charging panel views
     private lateinit var tvChargingStatus: TextView
     private lateinit var tvChargingSource: TextView
     private lateinit var tvChargingPercent: TextView
     private lateinit var progressChargingBattery: ProgressBar
+
+    // Vertical Charging views
+    private lateinit var tvVertChargingPercent: TextView
+    private lateinit var tvVertChargingStatus: TextView
+    private lateinit var tvVertChargingSource: TextView
+    private lateinit var progressVertCharging: ProgressBar
+
+    // Audio Accessory (AirPods / TWS / Headset) views
+    private lateinit var tvAccessoryName: TextView
+    private lateinit var tvAccessoryStatus: TextView
+    private lateinit var btnAccessoryCollapse: ImageButton
+    private lateinit var tvVertAccessoryName: TextView
+    private lateinit var tvVertAccessoryStatus: TextView
+    private lateinit var btnVertAccessoryCollapse: ImageButton
 
     // Live Timer panel views
     private lateinit var tvTimerLabel: TextView
@@ -153,6 +219,15 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var btnTimerPauseResume: TextView
     private lateinit var btnTimerStop: ImageButton
     private lateinit var btnTimerCollapse: ImageButton
+
+    // Vertical Timer views
+    private lateinit var tvVertTimerLabel: TextView
+    private lateinit var tvVertTimerCountdown: TextView
+    private lateinit var progressVertTimer: ProgressBar
+    private lateinit var btnVertTimerPlusOne: TextView
+    private lateinit var btnVertTimerPauseResume: TextView
+    private lateinit var btnVertTimerStop: ImageButton
+    private lateinit var btnVertTimerCollapse: ImageButton
 
     // Quick Actions panel views
     private lateinit var tvQuickBatteryBadge: TextView
@@ -166,27 +241,75 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var tvQuickVolumePercent: TextView
     private lateinit var btnQuickVolUp: ImageButton
 
+    // Vertical Quick Actions views
+    private lateinit var tvVertQuickBattery: TextView
+    private lateinit var btnVertQuickCollapse: ImageButton
+    private lateinit var btnVertQuickTorch: View
+    private lateinit var tvVertQuickTorchState: TextView
+    private lateinit var btnVertQuickTimer: View
+    private lateinit var btnVertQuickVolDown: ImageButton
+    private lateinit var progressVertQuickVolume: ProgressBar
+    private lateinit var btnVertQuickVolUp: ImageButton
+    private lateinit var btnVertQuickOpenApp: View
+
     // Idle panel views
     private lateinit var tvIdleBatteryInfo: TextView
     private lateinit var btnIdleQuickHub: View
     private lateinit var btnIdleSettings: View
+    private lateinit var tvVertIdleBattery: TextView
+    private lateinit var btnVertIdleQuickHub: View
+    private lateinit var btnVertIdleSettings: View
+
+    // Robot Companion & AI Assistant views (Horizontal + Vertical)
+    private lateinit var expandedRobotFace: RobotFaceView
+    private lateinit var tvRobotStatus: TextView
+    private lateinit var expandedRobotArm: RobotArmView
+    private lateinit var btnRobotCollapse: ImageButton
+    private lateinit var tvRobotReply: TextView
+    private lateinit var chipRobotGreet: TextView
+    private lateinit var chipRobotStatus: TextView
+    private lateinit var chipRobotFocus: TextView
+    private lateinit var btnRobotHub: TextView
+    private lateinit var etRobotPrompt: ReplyEditText
+    private lateinit var btnRobotSend: ImageButton
+
+    private lateinit var vertRobotFace: RobotFaceView
+    private lateinit var vertRobotArm: RobotArmView
+    private lateinit var tvVertRobotReply: TextView
+    private lateinit var btnVertRobotGreet: TextView
+    private lateinit var btnVertRobotHub: TextView
+    private lateinit var btnVertRobotCollapse: ImageButton
 
     private var isExpanded = false
     private var isQuickActionsOpen = false
+    private var isRobotAssistantOpen = false
     private var isComposingReply = false
+    private var isComposingRobotPrompt = false
     private var isWindowFocusable = false
+    private var isShowingFloatingBanner = false
+    private var isDraggingPosition = false
     private var currentMode = IslandDisplayMode.IDLE
     private var lastNotificationKey: String? = null
     private var lastChargingTimestamp: Long = 0L
+    private var lastAccessoryTimestamp: Long = 0L
+    private var burnInStepIndex = 0
+    private var ambientCycleStep = 0
+
     private var autoDismissNotificationJob: Job? = null
     private var autoDismissChargingJob: Job? = null
+    private var autoDismissAccessoryJob: Job? = null
     private var longPressJob: Job? = null
+    private var antiBurnInLoopJob: Job? = null
+    private var robotAmbientJob: Job? = null
+    private var idleDimJob: Job? = null
     private var isReceiverRegistered = false
     private var isObservingStarted = false
 
     override fun onCreate() {
         super.onCreate()
         appWindowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        geometry = IslandOverlayGeometry(this, appWindowManager)
+        audioAccessoryObserver = IslandAudioAccessoryObserver(this)
         preferencesRepository = IslandPreferencesRepository.getInstance(this)
         interactiveController = IslandInteractiveController(
             context = this,
@@ -240,11 +363,17 @@ class DynamicIslandOverlayService : Service() {
             attachOverlayWindow()
             interactiveController.initialize()
             registerPowerReceiver()
+            audioAccessoryObserver.register()
             seedInitialBatteryReading()
             requestNotificationListenerRebindIfNeeded()
             if (!isObservingStarted) {
                 isObservingStarted = true
                 startObservingState()
+            }
+            startAntiBurnInLoop()
+            startRobotAmbientLoop()
+            if (preferencesRepository.settings.value.robotCompanionEnabled) {
+                RobotCompanionCoordinator.triggerLocalGreeting()
             }
             IslandStateBus.setOverlayRunning(true)
         } else {
@@ -254,6 +383,79 @@ class DynamicIslandOverlayService : Service() {
         return START_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (overlayRootView == null) return
+        val params = windowParams ?: return
+        val settings = preferencesRepository.settings.value
+
+        springAnimator.cancelAll()
+        updateTouchCatcherPadding()
+
+        if (isExpanded) {
+            val notif = IslandStateBus.activeNotification.value
+            val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
+            isShowingFloatingBanner = floatingBanner
+            applyExpandedPadding(floatingBanner)
+            showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
+            geometry.applyWindowPlacement(
+                params = params,
+                settings = settings,
+                expanded = true,
+                isFloatingBanner = floatingBanner,
+                isUsingAccessibilityLayer = isUsingAccessibilityLayer
+            )
+            val targetW = geometry.computeExpandedWidthPx(
+                mode = currentMode,
+                isFloatingBanner = floatingBanner,
+                isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+                settings = settings
+            )
+            val targetH = geometry.computeExpandedHeightPx(
+                mode = currentMode,
+                hasQuickReplies = notif?.supportsQuickReply == true,
+                isFloatingBanner = floatingBanner,
+                isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+                settings = settings
+            )
+            val radius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
+            pillContainer.layoutParams = pillContainer.layoutParams.apply {
+                width = targetW
+                height = targetH
+            }
+            pillBackground?.cornerRadius = radius
+            compactLayout.visibility = View.GONE
+            compactLandscapeLayout.visibility = View.GONE
+            expandedLayout.visibility = View.VISIBLE
+            expandedLayout.alpha = 1f
+            expandedLayout.scaleX = 1f
+            expandedLayout.scaleY = 1f
+            expandedLayout.translationY = 0f
+            updateLayoutSafely()
+        } else {
+            isShowingFloatingBanner = false
+            syncCompactContainerVisibility()
+            geometry.applyWindowPlacement(
+                params = params,
+                settings = settings,
+                expanded = false,
+                isFloatingBanner = false,
+                isUsingAccessibilityLayer = isUsingAccessibilityLayer
+            )
+            val compactW = geometry.computeCompactWidthPx(
+                settings = settings,
+                isRobotSpeaking = shouldWidenCompactForRobot(currentMode, IslandStateBus.robotState.value, IslandStateBus.isTorchOn.value)
+            )
+            val compactH = geometry.computeCompactHeightPx(settings)
+            pillContainer.layoutParams = pillContainer.layoutParams.apply {
+                width = compactW
+                height = compactH
+            }
+            pillBackground?.cornerRadius = minOf(compactW, compactH) / 2f
+            updateLayoutSafely()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
@@ -261,8 +463,13 @@ class DynamicIslandOverlayService : Service() {
         longPressJob?.cancel()
         autoDismissNotificationJob?.cancel()
         autoDismissChargingJob?.cancel()
+        autoDismissAccessoryJob?.cancel()
+        antiBurnInLoopJob?.cancel()
+        robotAmbientJob?.cancel()
+        idleDimJob?.cancel()
         interactiveController.release()
         springAnimator.cancelAll()
+        audioAccessoryObserver.unregister()
         unregisterPowerReceiver()
         detachOverlayWindow()
         serviceScope.cancel()
@@ -353,17 +560,18 @@ class DynamicIslandOverlayService : Service() {
         bindViews(root)
         wireInteractions(root)
         updateTouchCatcherPadding()
+        syncCompactContainerVisibility()
 
         val settings = preferencesRepository.settings.value
-        val compactW = dpToPx(settings.compactWidthDp)
-        val compactH = dpToPx(settings.compactHeightDp)
+        val compactW = geometry.computeCompactWidthPx(settings)
+        val compactH = geometry.computeCompactHeightPx(settings)
 
         pillContainer.layoutParams = pillContainer.layoutParams.apply {
             width = compactW
             height = compactH
         }
         pillBackground = (pillContainer.background?.mutate() as? GradientDrawable)?.also {
-            it.cornerRadius = compactH / 2f
+            it.cornerRadius = minOf(compactW, compactH) / 2f
             pillContainer.background = it
         }
 
@@ -378,9 +586,13 @@ class DynamicIslandOverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = dpToPx(settings.offsetXDp)
-            y = computeEffectiveWindowY(settings, expanded = isExpanded)
+            geometry.applyWindowPlacement(
+                params = this,
+                settings = settings,
+                expanded = isExpanded,
+                isFloatingBanner = false,
+                isUsingAccessibilityLayer = useAccessibility
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -394,12 +606,17 @@ class DynamicIslandOverlayService : Service() {
         try {
             targetWindowManager.addView(root, params)
         } catch (_: Exception) {
-            // Fallback to TYPE_APPLICATION_OVERLAY if accessibility token wasn't ready yet
             if (useAccessibility && Settings.canDrawOverlays(this)) {
                 isUsingAccessibilityLayer = false
                 attachedWindowManager = appWindowManager
                 params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                params.y = computeEffectiveWindowY(settings, expanded = isExpanded)
+                geometry.applyWindowPlacement(
+                    params = params,
+                    settings = settings,
+                    expanded = isExpanded,
+                    isFloatingBanner = false,
+                    isUsingAccessibilityLayer = false
+                )
                 appWindowManager.addView(root, params)
             } else {
                 overlayRootView = null
@@ -414,8 +631,13 @@ class DynamicIslandOverlayService : Service() {
         if (::etNotifReply.isInitialized) {
             exitReplyComposeMode(clearText = false)
         }
+        if (::etRobotPrompt.isInitialized) {
+            exitRobotComposeMode(clearText = false)
+        }
         isComposingReply = false
+        isComposingRobotPrompt = false
         isWindowFocusable = false
+        isShowingFloatingBanner = false
         val wm = attachedWindowManager ?: appWindowManager
         try {
             wm.removeView(root)
@@ -435,6 +657,8 @@ class DynamicIslandOverlayService : Service() {
             springAnimator.cancelAll()
             isExpanded = false
             isQuickActionsOpen = false
+            isRobotAssistantOpen = false
+            isShowingFloatingBanner = false
             detachOverlayWindow()
             attachOverlayWindow()
         }
@@ -444,19 +668,42 @@ class DynamicIslandOverlayService : Service() {
         rootTouchCatcher = root.findViewById(R.id.island_root_touch_catcher)
         pillContainer = root.findViewById(R.id.island_pill_container)
         compactLayout = root.findViewById(R.id.layout_compact)
+        compactLandscapeLayout = root.findViewById(R.id.layout_compact_landscape)
         expandedLayout = root.findViewById(R.id.layout_expanded)
+        verticalExpandedLayout = root.findViewById(R.id.layout_expanded_vertical)
 
         compactLeftIcon = root.findViewById(R.id.compact_left_icon)
+        compactRobotFace = root.findViewById(R.id.compact_robot_face)
+        compactRobotSpeech = root.findViewById(R.id.compact_robot_speech)
+        compactRobotArm = root.findViewById(R.id.compact_robot_arm)
         compactEqualizer = root.findViewById(R.id.compact_equalizer)
         compactRightText = root.findViewById(R.id.compact_right_text)
         compactUnreadDot = root.findViewById(R.id.compact_unread_dot)
 
+        compactLandTopIcon = root.findViewById(R.id.compact_land_top_icon)
+        compactLandRobotFace = root.findViewById(R.id.compact_land_robot_face)
+        compactLandRobotArm = root.findViewById(R.id.compact_land_robot_arm)
+        compactLandEqualizer = root.findViewById(R.id.compact_land_equalizer)
+        compactLandBottomText = root.findViewById(R.id.compact_land_bottom_text)
+        compactLandUnreadDot = root.findViewById(R.id.compact_land_unread_dot)
+
         notificationPanel = root.findViewById(R.id.expanded_notification_panel)
         mediaPanel = root.findViewById(R.id.expanded_media_panel)
         chargingPanel = root.findViewById(R.id.expanded_charging_panel)
+        accessoryPanel = root.findViewById(R.id.expanded_accessory_panel)
         timerPanel = root.findViewById(R.id.expanded_timer_panel)
         quickActionsPanel = root.findViewById(R.id.expanded_quick_actions_panel)
+        robotPanel = root.findViewById(R.id.expanded_robot_panel)
         idlePanel = root.findViewById(R.id.expanded_idle_panel)
+
+        vertNotifPanel = root.findViewById(R.id.vert_notif_panel)
+        vertMediaPanel = root.findViewById(R.id.vert_media_panel)
+        vertChargingPanel = root.findViewById(R.id.vert_charging_panel)
+        vertAccessoryPanel = root.findViewById(R.id.vert_accessory_panel)
+        vertTimerPanel = root.findViewById(R.id.vert_timer_panel)
+        vertQuickActionsPanel = root.findViewById(R.id.vert_quick_actions_panel)
+        vertRobotPanel = root.findViewById(R.id.vert_robot_panel)
+        vertIdlePanel = root.findViewById(R.id.vert_idle_panel)
 
         ivNotifAppIcon = root.findViewById(R.id.iv_notif_app_icon)
         tvNotifSender = root.findViewById(R.id.tv_notif_sender)
@@ -472,6 +719,12 @@ class DynamicIslandOverlayService : Service() {
         btnNotifDismiss = root.findViewById(R.id.btn_notif_dismiss)
         btnNotifCollapse = root.findViewById(R.id.btn_notif_collapse)
 
+        ivVertNotifIcon = root.findViewById(R.id.iv_vert_notif_icon)
+        tvVertNotifSender = root.findViewById(R.id.tv_vert_notif_sender)
+        tvVertNotifMessage = root.findViewById(R.id.tv_vert_notif_message)
+        btnVertNotifOpen = root.findViewById(R.id.btn_vert_notif_open)
+        btnVertNotifDismiss = root.findViewById(R.id.btn_vert_notif_dismiss)
+
         mediaHeaderClickable = root.findViewById(R.id.media_header_clickable)
         ivMediaArt = root.findViewById(R.id.iv_media_art)
         tvMediaTitle = root.findViewById(R.id.tv_media_title)
@@ -482,10 +735,32 @@ class DynamicIslandOverlayService : Service() {
         btnMediaNext = root.findViewById(R.id.btn_media_next)
         btnMediaCollapse = root.findViewById(R.id.btn_media_collapse)
 
+        vertMediaHeaderClickable = root.findViewById(R.id.vert_media_header_clickable)
+        ivVertMediaArt = root.findViewById(R.id.iv_vert_media_art)
+        tvVertMediaTitle = root.findViewById(R.id.tv_vert_media_title)
+        tvVertMediaArtist = root.findViewById(R.id.tv_vert_media_artist)
+        vertMediaEqualizer = root.findViewById(R.id.vert_media_equalizer)
+        btnVertMediaPrev = root.findViewById(R.id.btn_vert_media_prev)
+        btnVertMediaPlayPause = root.findViewById(R.id.btn_vert_media_play_pause)
+        btnVertMediaNext = root.findViewById(R.id.btn_vert_media_next)
+        btnVertMediaCollapse = root.findViewById(R.id.btn_vert_media_collapse)
+
         tvChargingStatus = root.findViewById(R.id.tv_charging_status)
         tvChargingSource = root.findViewById(R.id.tv_charging_source)
         tvChargingPercent = root.findViewById(R.id.tv_charging_percent)
         progressChargingBattery = root.findViewById(R.id.progress_charging_battery)
+
+        tvVertChargingPercent = root.findViewById(R.id.tv_vert_charging_percent)
+        tvVertChargingStatus = root.findViewById(R.id.tv_vert_charging_status)
+        tvVertChargingSource = root.findViewById(R.id.tv_vert_charging_source)
+        progressVertCharging = root.findViewById(R.id.progress_vert_charging)
+
+        tvAccessoryName = root.findViewById(R.id.tv_accessory_name)
+        tvAccessoryStatus = root.findViewById(R.id.tv_accessory_status)
+        btnAccessoryCollapse = root.findViewById(R.id.btn_accessory_collapse)
+        tvVertAccessoryName = root.findViewById(R.id.tv_vert_accessory_name)
+        tvVertAccessoryStatus = root.findViewById(R.id.tv_vert_accessory_status)
+        btnVertAccessoryCollapse = root.findViewById(R.id.btn_vert_accessory_collapse)
 
         tvTimerLabel = root.findViewById(R.id.tv_timer_label)
         tvTimerStatus = root.findViewById(R.id.tv_timer_status)
@@ -495,6 +770,14 @@ class DynamicIslandOverlayService : Service() {
         btnTimerPauseResume = root.findViewById(R.id.btn_timer_pause_resume)
         btnTimerStop = root.findViewById(R.id.btn_timer_stop)
         btnTimerCollapse = root.findViewById(R.id.btn_timer_collapse)
+
+        tvVertTimerLabel = root.findViewById(R.id.tv_vert_timer_label)
+        tvVertTimerCountdown = root.findViewById(R.id.tv_vert_timer_countdown)
+        progressVertTimer = root.findViewById(R.id.progress_vert_timer)
+        btnVertTimerPlusOne = root.findViewById(R.id.btn_vert_timer_plus_one)
+        btnVertTimerPauseResume = root.findViewById(R.id.btn_vert_timer_pause_resume)
+        btnVertTimerStop = root.findViewById(R.id.btn_vert_timer_stop)
+        btnVertTimerCollapse = root.findViewById(R.id.btn_vert_timer_collapse)
 
         tvQuickBatteryBadge = root.findViewById(R.id.tv_quick_battery_badge)
         btnQuickCollapse = root.findViewById(R.id.btn_quick_collapse)
@@ -507,18 +790,47 @@ class DynamicIslandOverlayService : Service() {
         tvQuickVolumePercent = root.findViewById(R.id.tv_quick_volume_percent)
         btnQuickVolUp = root.findViewById(R.id.btn_quick_vol_up)
 
+        tvVertQuickBattery = root.findViewById(R.id.tv_vert_quick_battery)
+        btnVertQuickCollapse = root.findViewById(R.id.btn_vert_quick_collapse)
+        btnVertQuickTorch = root.findViewById(R.id.btn_vert_quick_torch)
+        tvVertQuickTorchState = root.findViewById(R.id.tv_vert_quick_torch_state)
+        btnVertQuickTimer = root.findViewById(R.id.btn_vert_quick_timer)
+        btnVertQuickVolDown = root.findViewById(R.id.btn_vert_quick_vol_down)
+        progressVertQuickVolume = root.findViewById(R.id.progress_vert_quick_volume)
+        btnVertQuickVolUp = root.findViewById(R.id.btn_vert_quick_vol_up)
+        btnVertQuickOpenApp = root.findViewById(R.id.btn_vert_quick_open_app)
+
         tvIdleBatteryInfo = root.findViewById(R.id.tv_idle_battery_info)
         btnIdleQuickHub = root.findViewById(R.id.btn_idle_quick_hub)
         btnIdleSettings = root.findViewById(R.id.btn_idle_settings)
+        tvVertIdleBattery = root.findViewById(R.id.tv_vert_idle_battery)
+        btnVertIdleQuickHub = root.findViewById(R.id.btn_vert_idle_quick_hub)
+        btnVertIdleSettings = root.findViewById(R.id.btn_vert_idle_settings)
+
+        expandedRobotFace = root.findViewById(R.id.expanded_robot_face)
+        tvRobotStatus = root.findViewById(R.id.tv_robot_status)
+        expandedRobotArm = root.findViewById(R.id.expanded_robot_arm)
+        btnRobotCollapse = root.findViewById(R.id.btn_robot_collapse)
+        tvRobotReply = root.findViewById(R.id.tv_robot_reply)
+        chipRobotGreet = root.findViewById(R.id.chip_robot_greet)
+        chipRobotStatus = root.findViewById(R.id.chip_robot_status)
+        chipRobotFocus = root.findViewById(R.id.chip_robot_focus)
+        btnRobotHub = root.findViewById(R.id.btn_robot_hub)
+        etRobotPrompt = root.findViewById(R.id.et_robot_prompt)
+        btnRobotSend = root.findViewById(R.id.btn_robot_send)
+
+        vertRobotFace = root.findViewById(R.id.vert_robot_face)
+        vertRobotArm = root.findViewById(R.id.vert_robot_arm)
+        tvVertRobotReply = root.findViewById(R.id.tv_vert_robot_reply)
+        btnVertRobotGreet = root.findViewById(R.id.btn_vert_robot_greet)
+        btnVertRobotHub = root.findViewById(R.id.btn_vert_robot_hub)
+        btnVertRobotCollapse = root.findViewById(R.id.btn_vert_robot_collapse)
     }
 
     private fun wireInteractions(root: View) {
-        // Handle both outside taps (to collapse) and enlarged hit-slop taps around compact pill
         setupInteractiveTouchHandling(root)
 
-        // Notification & Quick Reply actions
-        btnNotifCollapse.setOnClickListener { collapsePill() }
-        btnNotifOpen.setOnClickListener {
+        val openNotifHandler: (View) -> Unit = {
             exitReplyComposeMode(clearText = true)
             val notif = IslandStateBus.activeNotification.value
             if (notif != null) {
@@ -527,7 +839,7 @@ class DynamicIslandOverlayService : Service() {
             }
             collapsePill()
         }
-        btnNotifDismiss.setOnClickListener {
+        val dismissNotifHandler: (View) -> Unit = {
             exitReplyComposeMode(clearText = true)
             val notif = IslandStateBus.activeNotification.value
             if (notif != null) {
@@ -535,6 +847,14 @@ class DynamicIslandOverlayService : Service() {
             }
             collapsePill()
         }
+
+        // Notification & Quick Reply actions (Horizontal + Vertical)
+        btnNotifCollapse.setOnClickListener { collapsePill() }
+        btnNotifOpen.setOnClickListener(openNotifHandler)
+        btnNotifDismiss.setOnClickListener(dismissNotifHandler)
+        btnVertNotifOpen.setOnClickListener(openNotifHandler)
+        btnVertNotifDismiss.setOnClickListener(dismissNotifHandler)
+
         val wireReplyChip: (TextView) -> Unit = { chip ->
             chip.setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -587,89 +907,190 @@ class DynamicIslandOverlayService : Service() {
             submitInlineReply()
         }
 
-        // Media transport actions
-        mediaHeaderClickable.setOnClickListener {
-            val media = IslandStateBus.activeMedia.value
-            if (media != null) {
-                launchMediaApp(media)
-            }
+        // Media transport actions (Horizontal + Vertical)
+        val openMediaHandler: (View) -> Unit = {
+            IslandStateBus.activeMedia.value?.let { launchMediaApp(it) }
             collapsePill()
         }
-        btnMediaPrev.setOnClickListener {
+        val prevMediaHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             dispatchMediaControlCommand(MediaCommand.PREVIOUS, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         }
-        btnMediaPlayPause.setOnClickListener {
+        val playPauseMediaHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             dispatchMediaControlCommand(MediaCommand.PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         }
-        btnMediaNext.setOnClickListener {
+        val nextMediaHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             dispatchMediaControlCommand(MediaCommand.NEXT, KeyEvent.KEYCODE_MEDIA_NEXT)
         }
+        mediaHeaderClickable.setOnClickListener(openMediaHandler)
+        btnMediaPrev.setOnClickListener(prevMediaHandler)
+        btnMediaPlayPause.setOnClickListener(playPauseMediaHandler)
+        btnMediaNext.setOnClickListener(nextMediaHandler)
         btnMediaCollapse.setOnClickListener { collapsePill() }
 
-        // Live Timer panel actions
-        btnTimerPlusOne.setOnClickListener {
+        vertMediaHeaderClickable.setOnClickListener(openMediaHandler)
+        btnVertMediaPrev.setOnClickListener(prevMediaHandler)
+        btnVertMediaPlayPause.setOnClickListener(playPauseMediaHandler)
+        btnVertMediaNext.setOnClickListener(nextMediaHandler)
+        btnVertMediaCollapse.setOnClickListener { collapsePill() }
+
+        // Audio Accessory collapse
+        btnAccessoryCollapse.setOnClickListener { collapsePill() }
+        btnVertAccessoryCollapse.setOnClickListener { collapsePill() }
+
+        // Live Timer panel actions (Horizontal + Vertical)
+        val plusOneHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             interactiveController.addOneMinuteToTimer()
         }
-        btnTimerPauseResume.setOnClickListener {
+        val pauseResumeHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             interactiveController.toggleTimerPause()
         }
-        btnTimerStop.setOnClickListener {
+        val stopTimerHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             interactiveController.stopTimer()
             collapsePill()
         }
+        btnTimerPlusOne.setOnClickListener(plusOneHandler)
+        btnTimerPauseResume.setOnClickListener(pauseResumeHandler)
+        btnTimerStop.setOnClickListener(stopTimerHandler)
         btnTimerCollapse.setOnClickListener { collapsePill() }
 
-        // Quick Actions Hub controls
-        btnQuickCollapse.setOnClickListener { collapsePill() }
-        btnQuickTorch.setOnClickListener {
+        btnVertTimerPlusOne.setOnClickListener(plusOneHandler)
+        btnVertTimerPauseResume.setOnClickListener(pauseResumeHandler)
+        btnVertTimerStop.setOnClickListener(stopTimerHandler)
+        btnVertTimerCollapse.setOnClickListener { collapsePill() }
+
+        // Quick Actions Hub controls (Horizontal + Vertical)
+        val torchHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             interactiveController.toggleTorch()
         }
-        btnQuickTimer.setOnClickListener {
+        val startQuickTimerHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             isQuickActionsOpen = false
             interactiveController.startTimer(5 * 60, "Timer 5 Menit")
             currentMode = IslandDisplayMode.TIMER
-            showActiveExpandedPanel(currentMode)
+            showActiveExpandedPanel(currentMode, forceHorizontalBanner = false)
             updateExpandedGeometryForCurrentMode()
         }
-        btnQuickOpenApp.setOnClickListener { openMainSettingsActivity() }
-        btnQuickVolDown.setOnClickListener {
+        val volDownHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             interactiveController.adjustMediaVolume(-1)
         }
-        btnQuickVolUp.setOnClickListener {
+        val volUpHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             interactiveController.adjustMediaVolume(1)
         }
+        btnQuickCollapse.setOnClickListener { collapsePill() }
+        btnQuickTorch.setOnClickListener(torchHandler)
+        btnQuickTimer.setOnClickListener(startQuickTimerHandler)
+        btnQuickOpenApp.setOnClickListener { openMainSettingsActivity() }
+        btnQuickVolDown.setOnClickListener(volDownHandler)
+        btnQuickVolUp.setOnClickListener(volUpHandler)
 
-        // Idle actions
+        btnVertQuickCollapse.setOnClickListener { collapsePill() }
+        btnVertQuickTorch.setOnClickListener(torchHandler)
+        btnVertQuickTimer.setOnClickListener(startQuickTimerHandler)
+        btnVertQuickOpenApp.setOnClickListener { openMainSettingsActivity() }
+        btnVertQuickVolDown.setOnClickListener(volDownHandler)
+        btnVertQuickVolUp.setOnClickListener(volUpHandler)
+
+        // Idle actions (Horizontal + Vertical)
         btnIdleQuickHub.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             openQuickActionsHub()
         }
         btnIdleSettings.setOnClickListener { openMainSettingsActivity() }
+        btnVertIdleQuickHub.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            openQuickActionsHub()
+        }
+        btnVertIdleSettings.setOnClickListener { openMainSettingsActivity() }
+
+        // Interactive Robot Companion & AI Assistant controls
+        val patRobotHandler: (View) -> Unit = {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.patRobot()
+            springAnimator.animatePulseBounce(pillContainer)
+        }
+        expandedRobotFace.setOnClickListener(patRobotHandler)
+        vertRobotFace.setOnClickListener(patRobotHandler)
+        expandedRobotArm.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.triggerLocalGreeting()
+        }
+        vertRobotArm.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.triggerLocalGreeting()
+        }
+
+        chipRobotGreet.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.triggerLocalGreeting()
+        }
+        btnVertRobotGreet.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.triggerLocalGreeting()
+        }
+        chipRobotStatus.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.askRobot("Cek kondisi HP sekarang dan beri satu saran singkat.")
+        }
+        chipRobotFocus.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            RobotCompanionCoordinator.askRobot("Berikan satu tips fokus atau semangat singkat untuk sekarang.")
+        }
+        btnRobotHub.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            exitRobotComposeMode(clearText = false)
+            isRobotAssistantOpen = false
+            openQuickActionsHub()
+        }
+        btnVertRobotHub.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            isRobotAssistantOpen = false
+            openQuickActionsHub()
+        }
+        btnRobotCollapse.setOnClickListener { collapsePill() }
+        btnVertRobotCollapse.setOnClickListener { collapsePill() }
+
+        etRobotPrompt.setOnClickListener { enterRobotComposeMode() }
+        etRobotPrompt.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                enterRobotComposeMode()
+            }
+        }
+        etRobotPrompt.onImeBackPressed = {
+            exitRobotComposeMode(clearText = false)
+        }
+        etRobotPrompt.setOnEditorActionListener { _, actionId, event ->
+            val isSendAction = actionId == EditorInfo.IME_ACTION_SEND ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
+            if (isSendAction) {
+                submitRobotPrompt()
+                true
+            } else {
+                false
+            }
+        }
+        btnRobotSend.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            submitRobotPrompt()
+        }
     }
 
-    /**
-     * Attaches gesture detection to BOTH the outer touch-catcher (providing expanded bottom hit-slop
-     * when compact in TYPE_APPLICATION_OVERLAY mode + outside-tap collapse) and the pill container.
-     */
     private fun setupInteractiveTouchHandling(root: View) {
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
-        val swipeThresholdPx = dpToPx(44).toFloat()
+        val swipeThresholdPx = geometry.dpToPx(44).toFloat()
 
         var downRawX = 0f
         var downRawY = 0f
         var startWindowX = 0
         var startWindowY = 0
-        var isDraggingPosition = false
         var longPressTriggered = false
 
         val pillGestureListener = View.OnTouchListener { _, event ->
@@ -687,6 +1108,7 @@ class DynamicIslandOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_DOWN -> {
+                    wakeUpFromAntiBurnIn(resetTranslation = false)
                     downRawX = event.rawX
                     downRawY = event.rawY
                     startWindowX = params?.x ?: 0
@@ -717,21 +1139,31 @@ class DynamicIslandOverlayService : Service() {
                     if (settings.dragToRepositionEnabled && !isExpanded && params != null) {
                         if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                             isDraggingPosition = true
-                            val clampedX = (startWindowX + dx.toInt()).coerceIn(
-                                dpToPx(IslandSettings.MIN_OFFSET_X),
-                                dpToPx(IslandSettings.MAX_OFFSET_X)
-                            )
-                            val clampedY = (startWindowY + dy.toInt()).coerceIn(
-                                dpToPx(IslandSettings.MIN_OFFSET_Y),
-                                dpToPx(IslandSettings.MAX_OFFSET_Y)
-                            )
-                            params.x = clampedX
-                            params.y = clampedY
+                            if (geometry.isLandscapeMode()) {
+                                val edgeDelta = if (geometry.isCutoutOnRightSide()) -dx.toInt() else dx.toInt()
+                                params.x = (startWindowX + edgeDelta).coerceIn(
+                                    geometry.dpToPx(IslandSettings.MIN_OFFSET_Y),
+                                    geometry.dpToPx(IslandSettings.MAX_OFFSET_Y)
+                                )
+                                params.y = (startWindowY + dy.toInt()).coerceIn(
+                                    geometry.dpToPx(-100),
+                                    geometry.dpToPx(100)
+                                )
+                            } else {
+                                params.x = (startWindowX + dx.toInt()).coerceIn(
+                                    geometry.dpToPx(IslandSettings.MIN_OFFSET_X),
+                                    geometry.dpToPx(IslandSettings.MAX_OFFSET_X)
+                                )
+                                params.y = (startWindowY + dy.toInt()).coerceIn(
+                                    geometry.dpToPx(IslandSettings.MIN_OFFSET_Y),
+                                    geometry.dpToPx(IslandSettings.MAX_OFFSET_Y)
+                                )
+                            }
                             updateLayoutSafely()
                         }
                     } else if (settings.gestureControlsEnabled && !longPressTriggered && abs(dx) > touchSlop) {
                         pillContainer.translationX =
-                            (dx * 0.25f).coerceIn(-dpToPx(24).toFloat(), dpToPx(24).toFloat())
+                            (dx * 0.25f).coerceIn(-geometry.dpToPx(24).toFloat(), geometry.dpToPx(24).toFloat())
                     }
                     true
                 }
@@ -746,15 +1178,26 @@ class DynamicIslandOverlayService : Service() {
                     }
 
                     if (isDraggingPosition && params != null) {
+                        isDraggingPosition = false
                         preferencesRepository.updateSettings { current ->
-                            current.copy(
-                                offsetXDp = pxToDp(params.x),
-                                offsetYDp = pxToDp(params.y)
-                            )
+                            if (geometry.isLandscapeMode()) {
+                                current.copy(
+                                    offsetXDp = geometry.pxToDp(params.y)
+                                        .coerceIn(IslandSettings.MIN_OFFSET_X, IslandSettings.MAX_OFFSET_X),
+                                    offsetYDp = geometry.pxToDp(params.x)
+                                        .coerceIn(IslandSettings.MIN_OFFSET_Y, IslandSettings.MAX_OFFSET_Y)
+                                )
+                            } else {
+                                current.copy(
+                                    offsetXDp = geometry.pxToDp(params.x),
+                                    offsetYDp = geometry.pxToDp(params.y)
+                                )
+                            }
                         }
                         pillContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         return@OnTouchListener true
                     }
+                    isDraggingPosition = false
 
                     if (longPressTriggered || event.actionMasked == MotionEvent.ACTION_CANCEL) {
                         return@OnTouchListener true
@@ -775,7 +1218,10 @@ class DynamicIslandOverlayService : Service() {
                         pillContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         if (!isExpanded) {
                             expandPill()
-                        } else if (currentMode == IslandDisplayMode.CHARGING || currentMode == IslandDisplayMode.IDLE) {
+                        } else if (currentMode == IslandDisplayMode.CHARGING ||
+                            currentMode == IslandDisplayMode.ACCESSORY ||
+                            currentMode == IslandDisplayMode.IDLE
+                        ) {
                             collapsePill()
                         }
                     }
@@ -786,7 +1232,6 @@ class DynamicIslandOverlayService : Service() {
             }
         }
 
-        // Attach to both rootTouchCatcher (for outside taps + expanded compact hit-slop) and pillContainer
         root.setOnTouchListener(pillGestureListener)
         pillContainer.setOnTouchListener(pillGestureListener)
     }
@@ -826,16 +1271,19 @@ class DynamicIslandOverlayService : Service() {
             }
         }
 
-        // 1. Live geometry customization updates
+        // 1. Live geometry & anti-burn-in customization updates
         serviceScope.launch {
             preferencesRepository.settings.collectLatest { settings ->
                 applyGeometryFromSettings(settings)
+                if (!settings.amoledAntiBurnInEnabled) {
+                    wakeUpFromAntiBurnIn(resetTranslation = true)
+                }
             }
         }
 
         // 2. Combined live content state across all interactive modules
         serviceScope.launch {
-            combine(
+            val primaryFlow = combine(
                 preferencesRepository.settings,
                 IslandStateBus.activeNotification,
                 IslandStateBus.activeMedia,
@@ -847,16 +1295,30 @@ class DynamicIslandOverlayService : Service() {
                     notification = notification,
                     media = media,
                     battery = battery,
+                    accessory = IslandStateBus.accessoryState.value,
                     timer = timer,
+                    robot = IslandStateBus.robotState.value,
                     isTorchOn = IslandStateBus.isTorchOn.value,
                     volumePercent = IslandStateBus.mediaVolumePercent.value
                 )
-            }.combine(
-                combine(IslandStateBus.isTorchOn, IslandStateBus.mediaVolumePercent) { torch, vol ->
-                    Pair(torch, vol)
-                }
-            ) { snapshot, (torchOn, volPercent) ->
-                snapshot.copy(isTorchOn = torchOn, volumePercent = volPercent)
+            }
+
+            val secondaryFlow = combine(
+                IslandStateBus.accessoryState,
+                IslandStateBus.isTorchOn,
+                IslandStateBus.mediaVolumePercent,
+                IslandStateBus.robotState
+            ) { accessory, torch, vol, robot ->
+                SecondaryOverlayState(accessory, torch, vol, robot)
+            }
+
+            combine(primaryFlow, secondaryFlow) { snapshot, sec ->
+                snapshot.copy(
+                    accessory = sec.accessory,
+                    isTorchOn = sec.isTorchOn,
+                    volumePercent = sec.volumePercent,
+                    robot = sec.robot
+                )
             }.collectLatest { snapshot ->
                 renderSnapshot(snapshot)
             }
@@ -872,6 +1334,7 @@ class DynamicIslandOverlayService : Service() {
                     IslandCommand.Collapse -> collapsePill()
                     IslandCommand.SimulateChargingBanner -> {
                         isQuickActionsOpen = false
+                        isRobotAssistantOpen = false
                         val currentBattery = IslandStateBus.batteryState.value
                         IslandStateBus.updateBattery(
                             level = currentBattery.level,
@@ -881,12 +1344,28 @@ class DynamicIslandOverlayService : Service() {
                         )
                     }
                     IslandCommand.OpenQuickActions -> openQuickActionsHub()
+                    IslandCommand.OpenRobotAssistant -> {
+                        isQuickActionsOpen = false
+                        isRobotAssistantOpen = true
+                        currentMode = IslandDisplayMode.ROBOT
+                        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
+                    }
+                    IslandCommand.PatRobot -> {
+                        wakeUpFromAntiBurnIn(resetTranslation = false)
+                        RobotCompanionCoordinator.patRobot()
+                        springAnimator.animatePulseBounce(pillContainer)
+                    }
+                    is IslandCommand.AskRobot -> {
+                        wakeUpFromAntiBurnIn(resetTranslation = false)
+                        RobotCompanionCoordinator.askRobot(command.prompt)
+                    }
                     IslandCommand.ToggleTorch -> {
                         interactiveController.toggleTorch()
                         springAnimator.animatePulseBounce(pillContainer)
                     }
                     is IslandCommand.StartTimer -> {
                         isQuickActionsOpen = false
+                        isRobotAssistantOpen = false
                         interactiveController.startTimer(command.durationSeconds, command.label)
                         currentMode = IslandDisplayMode.TIMER
                         expandPill()
@@ -909,29 +1388,48 @@ class DynamicIslandOverlayService : Service() {
         val notification = snapshot.notification
         val media = snapshot.media
         val battery = snapshot.battery
+        val accessory = snapshot.accessory
         val timer = snapshot.timer
+        val robot = snapshot.robot
 
         val nextMode = when {
             isQuickActionsOpen && isExpanded -> IslandDisplayMode.QUICK_ACTIONS
+            isRobotAssistantOpen && isExpanded -> IslandDisplayMode.ROBOT
             settings.showChargingIndicator && battery.isTransientBannerActive -> IslandDisplayMode.CHARGING
+            accessory.isTransientBannerActive -> IslandDisplayMode.ACCESSORY
             settings.showNotifications && notification != null -> IslandDisplayMode.NOTIFICATION
             timer.isActive -> IslandDisplayMode.TIMER
             settings.showMediaControls && media != null -> IslandDisplayMode.MEDIA
+            settings.robotCompanionEnabled -> IslandDisplayMode.ROBOT
             else -> IslandDisplayMode.IDLE
         }
 
+        val previousMode = currentMode
         currentMode = nextMode
 
-        val hasAnyLiveBadge = nextMode != IslandDisplayMode.IDLE || snapshot.isTorchOn
+        val hasAnyLiveBadge = (nextMode != IslandDisplayMode.IDLE && nextMode != IslandDisplayMode.ROBOT) ||
+            snapshot.isTorchOn ||
+            (nextMode == IslandDisplayMode.ROBOT && (robot.isSpeaking || robot.isAiThinking))
         val shouldBeVisible = !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded)
         overlayRootView?.visibility = if (shouldBeVisible) View.VISIBLE else View.GONE
 
         val batteryPrefix = if (battery.isCharging) "Mengisi" else "Baterai"
-        tvIdleBatteryInfo.text = "$batteryPrefix ${battery.level}% • Tahan: Hub"
+        val idleSummary = "$batteryPrefix ${battery.level}% • Tahan: Hub"
+        tvIdleBatteryInfo.text = idleSummary
+        tvVertIdleBattery.text = "$batteryPrefix ${battery.level}%"
         bindQuickActionsViews(battery, snapshot.isTorchOn, snapshot.volumePercent)
+        bindRobotExpandedViews(robot, battery)
 
         when (nextMode) {
             IslandDisplayMode.QUICK_ACTIONS -> bindCompactTorchOrIdle(snapshot.isTorchOn)
+
+            IslandDisplayMode.ROBOT -> {
+                if (snapshot.isTorchOn) {
+                    bindCompactTorchOrIdle(true)
+                } else {
+                    bindRobotCompactViews(robot)
+                }
+            }
 
             IslandDisplayMode.CHARGING -> {
                 bindChargingViews(battery)
@@ -943,16 +1441,28 @@ class DynamicIslandOverlayService : Service() {
                 }
             }
 
+            IslandDisplayMode.ACCESSORY -> {
+                bindAccessoryViews(accessory)
+                if (accessory.lastEventTimestamp != lastAccessoryTimestamp) {
+                    lastAccessoryTimestamp = accessory.lastEventTimestamp
+                    expandPill()
+                    springAnimator.animatePulseBounce(pillContainer)
+                    scheduleAccessoryBannerReset()
+                }
+            }
+
             IslandDisplayMode.NOTIFICATION -> {
                 if (notification != null) {
                     bindNotificationViews(notification)
                     if (notification.key != lastNotificationKey) {
                         lastNotificationKey = notification.key
-                        springAnimator.animatePulseBounce(pillContainer)
                         if (!isExpanded) {
                             expandPill()
                         } else {
                             updateExpandedGeometryForCurrentMode()
+                        }
+                        if (!geometry.isFloatingBannerNotification(IslandDisplayMode.NOTIFICATION, notification)) {
+                            springAnimator.animatePulseBounce(pillContainer)
                         }
                         scheduleNotificationAutoCollapse(notification.key)
                     }
@@ -971,39 +1481,84 @@ class DynamicIslandOverlayService : Service() {
         }
 
         if (isExpanded) {
-            showActiveExpandedPanel(nextMode)
+            val floatingBanner = geometry.isFloatingBannerNotification(nextMode, notification)
+            if (previousMode != nextMode && nextMode != IslandDisplayMode.NOTIFICATION) {
+                updateExpandedGeometryForCurrentMode()
+            } else {
+                showActiveExpandedPanel(nextMode, forceHorizontalBanner = floatingBanner)
+            }
+        } else {
+            syncCompactContainerVisibility()
+            if (!geometry.isLandscapeMode() && !isDraggingPosition) {
+                val targetW = geometry.computeCompactWidthPx(
+                    settings = settings,
+                    isRobotSpeaking = shouldWidenCompactForRobot(nextMode, robot, snapshot.isTorchOn)
+                )
+                val targetH = geometry.computeCompactHeightPx(settings)
+                if (pillContainer.layoutParams?.width != targetW || pillContainer.layoutParams?.height != targetH) {
+                    springAnimator.animateCompactSize(pillContainer, pillBackground, targetW, targetH)
+                }
+            }
+        }
+
+        val isQuietIdleOrWatching = (nextMode == IslandDisplayMode.IDLE ||
+            (nextMode == IslandDisplayMode.ROBOT && !robot.isSpeaking && !robot.isAiThinking))
+        if (isQuietIdleOrWatching &&
+            !snapshot.isTorchOn &&
+            !isExpanded &&
+            settings.amoledAntiBurnInEnabled &&
+            shouldBeVisible
+        ) {
+            scheduleIdleDimIfNeeded()
+        } else {
+            wakeUpFromAntiBurnIn(resetTranslation = false)
         }
     }
 
     private fun bindNotificationViews(notification: IslandNotification) {
+        hideCompactRobotViews()
         compactLeftIcon.visibility = View.VISIBLE
+        compactLandTopIcon.visibility = View.VISIBLE
         if (notification.appIcon != null) {
             compactLeftIcon.setImageDrawable(notification.appIcon)
+            compactLandTopIcon.setImageDrawable(notification.appIcon)
+            ivNotifAppIcon.setImageDrawable(notification.appIcon)
+            ivVertNotifIcon.setImageDrawable(notification.appIcon)
         } else {
             compactLeftIcon.setImageResource(R.drawable.ic_island_bell)
+            compactLandTopIcon.setImageResource(R.drawable.ic_island_bell)
+            ivNotifAppIcon.setImageResource(R.drawable.ic_island_bell)
+            ivVertNotifIcon.setImageResource(R.drawable.ic_island_bell)
         }
+
         compactEqualizer.visibility = View.GONE
         compactEqualizer.setPlaying(false)
         compactRightText.visibility = View.GONE
         compactUnreadDot.visibility = View.VISIBLE
 
-        if (notification.appIcon != null) {
-            ivNotifAppIcon.setImageDrawable(notification.appIcon)
-        } else {
-            ivNotifAppIcon.setImageResource(R.drawable.ic_island_bell)
-        }
-        tvNotifSender.text = if (notification.title.equals(notification.appName, ignoreCase = true)) {
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.GONE
+        compactLandUnreadDot.visibility = View.VISIBLE
+
+        val senderLine = if (notification.title.equals(notification.appName, ignoreCase = true)) {
             notification.title
         } else {
             "${notification.appName} • ${notification.title}"
         }
-        tvNotifMessage.text = notification.text.ifBlank { notification.title }
+        val bodyLine = notification.text.ifBlank { notification.title }
+
+        tvNotifSender.text = senderLine
+        tvNotifMessage.text = bodyLine
         tvNotifTime.text = DateUtils.getRelativeTimeSpanString(
             notification.timestampMillis,
             System.currentTimeMillis(),
             DateUtils.MINUTE_IN_MILLIS,
             DateUtils.FORMAT_ABBREV_RELATIVE
         )
+        tvVertNotifSender.text = senderLine
+        tvVertNotifMessage.text = bodyLine
+
         layoutQuickReplies.visibility = if (notification.supportsQuickReply) View.VISIBLE else View.GONE
         if (!notification.supportsQuickReply && isComposingReply) {
             exitReplyComposeMode(clearText = true)
@@ -1013,31 +1568,57 @@ class DynamicIslandOverlayService : Service() {
     }
 
     private fun bindMediaViews(media: IslandMediaState) {
+        hideCompactRobotViews()
         compactLeftIcon.visibility = View.VISIBLE
+        compactLandTopIcon.visibility = View.VISIBLE
         when {
-            media.albumArt != null -> compactLeftIcon.setImageBitmap(media.albumArt)
-            media.appIcon != null -> compactLeftIcon.setImageDrawable(media.appIcon)
-            else -> compactLeftIcon.setImageResource(R.drawable.ic_island_music)
+            media.albumArt != null -> {
+                compactLeftIcon.setImageBitmap(media.albumArt)
+                compactLandTopIcon.setImageBitmap(media.albumArt)
+                ivMediaArt.setImageBitmap(media.albumArt)
+                ivVertMediaArt.setImageBitmap(media.albumArt)
+            }
+            media.appIcon != null -> {
+                compactLeftIcon.setImageDrawable(media.appIcon)
+                compactLandTopIcon.setImageDrawable(media.appIcon)
+                ivMediaArt.setImageDrawable(media.appIcon)
+                ivVertMediaArt.setImageDrawable(media.appIcon)
+            }
+            else -> {
+                compactLeftIcon.setImageResource(R.drawable.ic_island_music)
+                compactLandTopIcon.setImageResource(R.drawable.ic_island_music)
+                ivMediaArt.setImageResource(R.drawable.ic_island_music)
+                ivVertMediaArt.setImageResource(R.drawable.ic_island_music)
+            }
         }
+
         compactEqualizer.visibility = View.VISIBLE
         compactEqualizer.setPlaying(media.isPlaying)
         compactRightText.visibility = View.GONE
         compactUnreadDot.visibility = View.GONE
 
-        when {
-            media.albumArt != null -> ivMediaArt.setImageBitmap(media.albumArt)
-            media.appIcon != null -> ivMediaArt.setImageDrawable(media.appIcon)
-            else -> ivMediaArt.setImageResource(R.drawable.ic_island_music)
-        }
-        tvMediaTitle.text = media.title.ifBlank { getString(R.string.island_no_media_title) }
-        tvMediaArtist.text = "${media.artist.ifBlank { getString(R.string.island_unknown_artist) }} • ${media.appName}"
+        compactLandEqualizer.visibility = View.VISIBLE
+        compactLandEqualizer.setPlaying(media.isPlaying)
+        compactLandBottomText.visibility = View.GONE
+        compactLandUnreadDot.visibility = View.GONE
+
+        val titleText = media.title.ifBlank { getString(R.string.island_no_media_title) }
+        val artistText = "${media.artist.ifBlank { getString(R.string.island_unknown_artist) }} • ${media.appName}"
+        val playPauseRes = if (media.isPlaying) R.drawable.ic_island_pause else R.drawable.ic_island_play
+
+        tvMediaTitle.text = titleText
+        tvMediaArtist.text = artistText
         expandedEqualizer.setPlaying(media.isPlaying)
-        btnMediaPlayPause.setImageResource(
-            if (media.isPlaying) R.drawable.ic_island_pause else R.drawable.ic_island_play
-        )
+        btnMediaPlayPause.setImageResource(playPauseRes)
+
+        tvVertMediaTitle.text = titleText
+        tvVertMediaArtist.text = artistText
+        vertMediaEqualizer.setPlaying(media.isPlaying)
+        btnVertMediaPlayPause.setImageResource(playPauseRes)
     }
 
     private fun bindChargingViews(battery: IslandBatteryState) {
+        hideCompactRobotViews()
         compactLeftIcon.visibility = View.VISIBLE
         compactLeftIcon.setImageResource(R.drawable.ic_island_bolt)
         compactEqualizer.visibility = View.GONE
@@ -1047,27 +1628,81 @@ class DynamicIslandOverlayService : Service() {
         compactRightText.text = "${battery.level}%"
         compactUnreadDot.visibility = View.GONE
 
-        tvChargingStatus.text = if (battery.level >= 100) {
+        compactLandTopIcon.visibility = View.VISIBLE
+        compactLandTopIcon.setImageResource(R.drawable.ic_island_bolt)
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.VISIBLE
+        compactLandBottomText.setTextColor(Color.parseColor("#FF34D399"))
+        compactLandBottomText.text = "${battery.level}%"
+        compactLandUnreadDot.visibility = View.GONE
+
+        val statusText = if (battery.level >= 100) {
             getString(R.string.island_battery_full)
         } else {
             getString(R.string.island_charging_title)
         }
+        tvChargingStatus.text = statusText
         tvChargingSource.text = battery.chargeSource
         tvChargingPercent.text = "${battery.level}%"
         progressChargingBattery.progress = battery.level
+
+        tvVertChargingStatus.text = statusText
+        tvVertChargingSource.text = battery.chargeSource
+        tvVertChargingPercent.text = "${battery.level}%"
+        progressVertCharging.progress = battery.level
+    }
+
+    private fun bindAccessoryViews(accessory: IslandAccessoryState) {
+        hideCompactRobotViews()
+        compactLeftIcon.visibility = View.VISIBLE
+        compactLeftIcon.setImageResource(R.drawable.ic_island_headphones)
+        compactEqualizer.visibility = View.GONE
+        compactEqualizer.setPlaying(false)
+        compactRightText.visibility = View.VISIBLE
+        compactRightText.setTextColor(Color.parseColor("#FF38BDF8"))
+        compactRightText.text = "BT"
+        compactUnreadDot.visibility = View.GONE
+
+        compactLandTopIcon.visibility = View.VISIBLE
+        compactLandTopIcon.setImageResource(R.drawable.ic_island_headphones)
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.VISIBLE
+        compactLandBottomText.setTextColor(Color.parseColor("#FF38BDF8"))
+        compactLandBottomText.text = "BT"
+        compactLandUnreadDot.visibility = View.GONE
+
+        val name = accessory.deviceName.ifBlank { "AirPods / TWS" }
+        val status = accessory.deviceTypeLabel.ifBlank { getString(R.string.island_accessory_connected) }
+        tvAccessoryName.text = name
+        tvAccessoryStatus.text = status
+        tvVertAccessoryName.text = name
+        tvVertAccessoryStatus.text = status
     }
 
     private fun bindTimerViews(timer: IslandTimerState) {
+        hideCompactRobotViews()
+        val color = if (timer.isFinished) Color.parseColor("#FFFB7185") else Color.parseColor("#FF38BDF8")
+        val timeText = if (timer.isFinished) "00:00" else timer.formattedRemaining
+
         compactLeftIcon.visibility = View.VISIBLE
         compactLeftIcon.setImageResource(R.drawable.ic_island_timer)
         compactEqualizer.visibility = View.GONE
         compactEqualizer.setPlaying(false)
         compactRightText.visibility = View.VISIBLE
-        compactRightText.setTextColor(
-            if (timer.isFinished) Color.parseColor("#FFFB7185") else Color.parseColor("#FF38BDF8")
-        )
-        compactRightText.text = if (timer.isFinished) "00:00" else timer.formattedRemaining
+        compactRightText.setTextColor(color)
+        compactRightText.text = timeText
         compactUnreadDot.visibility = View.GONE
+
+        compactLandTopIcon.visibility = View.VISIBLE
+        compactLandTopIcon.setImageResource(R.drawable.ic_island_timer)
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.VISIBLE
+        compactLandBottomText.setTextColor(color)
+        compactLandBottomText.text = timeText
+        compactLandUnreadDot.visibility = View.GONE
 
         tvTimerLabel.text = timer.label
         tvTimerStatus.text = when {
@@ -1076,15 +1711,21 @@ class DynamicIslandOverlayService : Service() {
             else -> "Dijeda"
         }
         tvTimerCountdown.text = timer.formattedRemaining
-        tvTimerCountdown.setTextColor(
-            if (timer.isFinished) Color.parseColor("#FFFB7185") else Color.parseColor("#FF38BDF8")
-        )
+        tvTimerCountdown.setTextColor(color)
         progressTimer.progress = timer.progressPercent
-        btnTimerPauseResume.text = when {
+
+        val pauseResumeText = when {
             timer.isFinished -> getString(R.string.island_dismiss)
             timer.isRunning -> getString(R.string.island_timer_pause)
             else -> getString(R.string.island_timer_resume)
         }
+        btnTimerPauseResume.text = pauseResumeText
+
+        tvVertTimerLabel.text = timer.label
+        tvVertTimerCountdown.text = timer.formattedRemaining
+        tvVertTimerCountdown.setTextColor(color)
+        progressVertTimer.progress = timer.progressPercent
+        btnVertTimerPauseResume.text = pauseResumeText
     }
 
     private fun bindQuickActionsViews(
@@ -1092,23 +1733,34 @@ class DynamicIslandOverlayService : Service() {
         isTorchOn: Boolean,
         volumePercent: Int
     ) {
-        tvQuickBatteryBadge.text = "${battery.level}%"
-        tvQuickTorchState.text = if (isTorchOn) {
+        val torchLabel = if (isTorchOn) {
             getString(R.string.island_torch_on)
         } else {
             getString(R.string.island_torch_label)
         }
-        tvQuickTorchState.setTextColor(
-            if (isTorchOn) Color.parseColor("#FFFBBF24") else Color.WHITE
-        )
+        val torchColor = if (isTorchOn) Color.parseColor("#FFFBBF24") else Color.WHITE
+
+        tvQuickBatteryBadge.text = "${battery.level}%"
+        tvQuickTorchState.text = torchLabel
+        tvQuickTorchState.setTextColor(torchColor)
         progressQuickVolume.progress = volumePercent
         tvQuickVolumePercent.text = "$volumePercent%"
+
+        tvVertQuickBattery.text = "${battery.level}%"
+        tvVertQuickTorchState.text = torchLabel
+        tvVertQuickTorchState.setTextColor(torchColor)
+        progressVertQuickVolume.progress = volumePercent
     }
 
     private fun bindCompactTorchOrIdle(isTorchOn: Boolean) {
+        hideCompactRobotViews()
         compactEqualizer.visibility = View.GONE
         compactEqualizer.setPlaying(false)
         compactUnreadDot.visibility = View.GONE
+
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandUnreadDot.visibility = View.GONE
 
         if (isTorchOn) {
             compactLeftIcon.visibility = View.VISIBLE
@@ -1116,9 +1768,119 @@ class DynamicIslandOverlayService : Service() {
             compactRightText.visibility = View.VISIBLE
             compactRightText.setTextColor(Color.parseColor("#FFFBBF24"))
             compactRightText.text = "ON"
+
+            compactLandTopIcon.visibility = View.VISIBLE
+            compactLandTopIcon.setImageResource(R.drawable.ic_island_torch)
+            compactLandBottomText.visibility = View.VISIBLE
+            compactLandBottomText.setTextColor(Color.parseColor("#FFFBBF24"))
+            compactLandBottomText.text = "ON"
         } else {
             compactLeftIcon.visibility = View.GONE
             compactRightText.visibility = View.GONE
+            compactLandTopIcon.visibility = View.GONE
+            compactLandBottomText.visibility = View.GONE
+        }
+    }
+
+    private fun hideCompactRobotViews() {
+        compactRobotFace.visibility = View.GONE
+        compactRobotSpeech.visibility = View.GONE
+        compactRobotArm.visibility = View.GONE
+        compactLandRobotFace.visibility = View.GONE
+        compactLandRobotArm.visibility = View.GONE
+    }
+
+    private fun shouldWidenCompactForRobot(
+        mode: IslandDisplayMode,
+        robot: RobotCompanionState,
+        isTorchOn: Boolean
+    ): Boolean {
+        return mode == IslandDisplayMode.ROBOT &&
+            !isTorchOn &&
+            (robot.isSpeaking || robot.isAiThinking) &&
+            robot.compactSpeech.isNotBlank()
+    }
+
+    private fun bindRobotCompactViews(robot: RobotCompanionState) {
+        compactLeftIcon.visibility = View.GONE
+        compactEqualizer.visibility = View.GONE
+        compactEqualizer.setPlaying(false)
+        compactRightText.visibility = View.GONE
+        compactUnreadDot.visibility = View.GONE
+
+        compactLandTopIcon.visibility = View.GONE
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.GONE
+        compactLandUnreadDot.visibility = View.GONE
+
+        compactRobotFace.visibility = View.VISIBLE
+        compactRobotFace.setMood(robot.mood, robot.isSpeaking)
+        compactRobotArm.visibility = View.VISIBLE
+        compactRobotArm.setGesture(robot.gesture)
+
+        if ((robot.isSpeaking || robot.isAiThinking) && robot.compactSpeech.isNotBlank()) {
+            compactRobotSpeech.visibility = View.VISIBLE
+            compactRobotSpeech.text = robot.compactSpeech
+        } else {
+            compactRobotSpeech.visibility = View.GONE
+        }
+
+        compactLandRobotFace.visibility = View.VISIBLE
+        compactLandRobotFace.setMood(robot.mood, robot.isSpeaking)
+        compactLandRobotArm.visibility = View.VISIBLE
+        compactLandRobotArm.setGesture(robot.gesture)
+    }
+
+    private fun bindRobotExpandedViews(robot: RobotCompanionState, battery: IslandBatteryState) {
+        expandedRobotFace.setMood(robot.mood, robot.isSpeaking)
+        expandedRobotArm.setGesture(robot.gesture)
+        vertRobotFace.setMood(robot.mood, robot.isSpeaking)
+        vertRobotArm.setGesture(robot.gesture)
+
+        val statusLabel = when {
+            robot.isAiThinking -> "Berpikir… • Baterai ${battery.level}%"
+            robot.aiError != null -> "Gangguan AI • Baterai ${battery.level}%"
+            robot.mood == RobotMood.LOVE -> "Senang! (${robot.petCount}x elus) • ${battery.level}%"
+            robot.isSpeaking -> "Berbicara • Baterai ${battery.level}%"
+            else -> "Memantau • Baterai ${battery.level}%"
+        }
+        tvRobotStatus.text = statusLabel
+
+        val displayMessage = when {
+            robot.isAiThinking -> "Nova sedang memikirkan jawaban…"
+            robot.aiError != null -> "Maaf: ${robot.aiError}"
+            else -> robot.fullReply
+        }
+        tvRobotReply.text = displayMessage
+        tvRobotReply.setTextColor(
+            if (robot.aiError != null) Color.parseColor("#FFFBBF24") else Color.parseColor("#E6FFFFFF")
+        )
+        tvVertRobotReply.text = displayMessage
+    }
+
+    private fun activeCompactView(): View {
+        return if (geometry.isLandscapeMode()) compactLandscapeLayout else compactLayout
+    }
+
+    private fun syncCompactContainerVisibility() {
+        if (isExpanded) {
+            compactLayout.visibility = View.GONE
+            compactLandscapeLayout.visibility = View.GONE
+            return
+        }
+        if (geometry.isLandscapeMode()) {
+            compactLayout.visibility = View.GONE
+            compactLandscapeLayout.visibility = View.VISIBLE
+            compactLandscapeLayout.alpha = 1f
+            compactLandscapeLayout.scaleX = 1f
+            compactLandscapeLayout.scaleY = 1f
+        } else {
+            compactLandscapeLayout.visibility = View.GONE
+            compactLayout.visibility = View.VISIBLE
+            compactLayout.alpha = 1f
+            compactLayout.scaleX = 1f
+            compactLayout.scaleY = 1f
         }
     }
 
@@ -1129,7 +1891,6 @@ class DynamicIslandOverlayService : Service() {
         if (!isExpanded) {
             expandPill()
         } else {
-            showActiveExpandedPanel(IslandDisplayMode.QUICK_ACTIONS)
             updateExpandedGeometryForCurrentMode()
         }
     }
@@ -1142,37 +1903,105 @@ class DynamicIslandOverlayService : Service() {
         collapsePill()
     }
 
-    private fun showActiveExpandedPanel(mode: IslandDisplayMode) {
-        notificationPanel.visibility = if (mode == IslandDisplayMode.NOTIFICATION) View.VISIBLE else View.GONE
-        mediaPanel.visibility = if (mode == IslandDisplayMode.MEDIA) View.VISIBLE else View.GONE
-        chargingPanel.visibility = if (mode == IslandDisplayMode.CHARGING) View.VISIBLE else View.GONE
-        timerPanel.visibility = if (mode == IslandDisplayMode.TIMER) View.VISIBLE else View.GONE
-        quickActionsPanel.visibility = if (mode == IslandDisplayMode.QUICK_ACTIONS) View.VISIBLE else View.GONE
-        idlePanel.visibility = if (mode == IslandDisplayMode.IDLE) View.VISIBLE else View.GONE
+    private fun showActiveExpandedPanel(mode: IslandDisplayMode, forceHorizontalBanner: Boolean) {
+        val showVerticalSide = geometry.isLandscapeMode() && !forceHorizontalBanner
+        if (showVerticalSide) {
+            notificationPanel.visibility = View.GONE
+            mediaPanel.visibility = View.GONE
+            chargingPanel.visibility = View.GONE
+            accessoryPanel.visibility = View.GONE
+            timerPanel.visibility = View.GONE
+            quickActionsPanel.visibility = View.GONE
+            robotPanel.visibility = View.GONE
+            idlePanel.visibility = View.GONE
+
+            verticalExpandedLayout.visibility = View.VISIBLE
+            vertNotifPanel.visibility = if (mode == IslandDisplayMode.NOTIFICATION) View.VISIBLE else View.GONE
+            vertMediaPanel.visibility = if (mode == IslandDisplayMode.MEDIA) View.VISIBLE else View.GONE
+            vertChargingPanel.visibility = if (mode == IslandDisplayMode.CHARGING) View.VISIBLE else View.GONE
+            vertAccessoryPanel.visibility = if (mode == IslandDisplayMode.ACCESSORY) View.VISIBLE else View.GONE
+            vertTimerPanel.visibility = if (mode == IslandDisplayMode.TIMER) View.VISIBLE else View.GONE
+            vertQuickActionsPanel.visibility = if (mode == IslandDisplayMode.QUICK_ACTIONS) View.VISIBLE else View.GONE
+            vertRobotPanel.visibility = if (mode == IslandDisplayMode.ROBOT) View.VISIBLE else View.GONE
+            vertIdlePanel.visibility = if (mode == IslandDisplayMode.IDLE) View.VISIBLE else View.GONE
+        } else {
+            verticalExpandedLayout.visibility = View.GONE
+            notificationPanel.visibility = if (mode == IslandDisplayMode.NOTIFICATION) View.VISIBLE else View.GONE
+            mediaPanel.visibility = if (mode == IslandDisplayMode.MEDIA) View.VISIBLE else View.GONE
+            chargingPanel.visibility = if (mode == IslandDisplayMode.CHARGING) View.VISIBLE else View.GONE
+            accessoryPanel.visibility = if (mode == IslandDisplayMode.ACCESSORY) View.VISIBLE else View.GONE
+            timerPanel.visibility = if (mode == IslandDisplayMode.TIMER) View.VISIBLE else View.GONE
+            quickActionsPanel.visibility = if (mode == IslandDisplayMode.QUICK_ACTIONS) View.VISIBLE else View.GONE
+            robotPanel.visibility = if (mode == IslandDisplayMode.ROBOT) View.VISIBLE else View.GONE
+            idlePanel.visibility = if (mode == IslandDisplayMode.IDLE) View.VISIBLE else View.GONE
+        }
     }
 
     private fun expandPill() {
-        if (overlayRootView == null) return
+        val root = overlayRootView ?: return
+        val params = windowParams ?: return
+        val settings = preferencesRepository.settings.value
+        val notif = IslandStateBus.activeNotification.value
+        val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
+
+        wakeUpFromAntiBurnIn(resetTranslation = true)
         isExpanded = true
+        isShowingFloatingBanner = floatingBanner
+        root.visibility = View.VISIBLE
         updateTouchCatcherPadding()
-        applyExpandedTopClearance()
-        showActiveExpandedPanel(currentMode)
+        applyExpandedPadding(floatingBanner)
+        showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
 
-        val targetW = computeExpandedWidthPx()
-        val targetH = computeExpandedHeightPx(currentMode)
-        val targetRadius = dpToPx(28).toFloat()
-
-        springAnimator.animateMorph(
-            pillContainer = pillContainer,
-            pillBackground = pillBackground,
-            compactContent = compactLayout,
-            expandedContent = expandedLayout,
-            targetWidthPx = targetW,
-            targetHeightPx = targetH,
-            targetCornerRadiusPx = targetRadius,
-            expanding = true,
-            onFrameUpdate = { updateWindowPositionSafely() }
+        geometry.applyWindowPlacement(
+            params = params,
+            settings = settings,
+            expanded = true,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer
         )
+        updateLayoutSafely()
+
+        val targetW = geometry.computeExpandedWidthPx(
+            mode = currentMode,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+            settings = settings
+        )
+        val targetH = geometry.computeExpandedHeightPx(
+            mode = currentMode,
+            hasQuickReplies = notif?.supportsQuickReply == true,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+            settings = settings
+        )
+        val targetRadius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
+
+        if (floatingBanner) {
+            compactLayout.visibility = View.GONE
+            compactLandscapeLayout.visibility = View.GONE
+            springAnimator.animateFloatingBannerIn(
+                pillContainer = pillContainer,
+                pillBackground = pillBackground,
+                compactContent = activeCompactView(),
+                expandedContent = expandedLayout,
+                targetWidthPx = targetW,
+                targetHeightPx = targetH,
+                targetCornerRadiusPx = targetRadius
+            )
+        } else {
+            val inactiveCompact = if (geometry.isLandscapeMode()) compactLayout else compactLandscapeLayout
+            inactiveCompact.visibility = View.GONE
+            springAnimator.animateMorph(
+                pillContainer = pillContainer,
+                pillBackground = pillBackground,
+                compactContent = activeCompactView(),
+                expandedContent = expandedLayout,
+                targetWidthPx = targetW,
+                targetHeightPx = targetH,
+                targetCornerRadiusPx = targetRadius,
+                expanding = true
+            )
+        }
     }
 
     private fun collapsePill() {
@@ -1180,80 +2009,232 @@ class DynamicIslandOverlayService : Service() {
         if (::etNotifReply.isInitialized) {
             exitReplyComposeMode(clearText = true)
         }
+        if (::etRobotPrompt.isInitialized) {
+            exitRobotComposeMode(clearText = false)
+        }
+        val wasFloatingBanner = isShowingFloatingBanner
         isExpanded = false
         isQuickActionsOpen = false
+        isRobotAssistantOpen = false
+        isShowingFloatingBanner = false
         updateTouchCatcherPadding()
-        val settings = preferencesRepository.settings.value
-        val targetW = dpToPx(settings.compactWidthDp)
-        val targetH = dpToPx(settings.compactHeightDp)
-        val targetRadius = targetH / 2f
 
+        val settings = preferencesRepository.settings.value
+        val robot = IslandStateBus.robotState.value
+        val torchOn = IslandStateBus.isTorchOn.value
+        val collapsedMode = if (settings.robotCompanionEnabled) IslandDisplayMode.ROBOT else IslandDisplayMode.IDLE
+        val targetW = geometry.computeCompactWidthPx(
+            settings = settings,
+            isRobotSpeaking = shouldWidenCompactForRobot(collapsedMode, robot, torchOn)
+        )
+        val targetH = geometry.computeCompactHeightPx(settings)
+        val targetRadius = minOf(targetW, targetH) / 2f
+
+        val finalizeCompactWindow = {
+            windowParams?.let { params ->
+                geometry.applyWindowPlacement(
+                    params = params,
+                    settings = settings,
+                    expanded = false,
+                    isFloatingBanner = false,
+                    isUsingAccessibilityLayer = isUsingAccessibilityLayer
+                )
+                updateLayoutSafely()
+            }
+            val latestSettings = preferencesRepository.settings.value
+            val latestRobot = IslandStateBus.robotState.value
+            val isQuiet = (currentMode == IslandDisplayMode.IDLE ||
+                (currentMode == IslandDisplayMode.ROBOT && !latestRobot.isSpeaking && !latestRobot.isAiThinking)) &&
+                !IslandStateBus.isTorchOn.value
+            if (latestSettings.autoHideWhenIdle && isQuiet) {
+                overlayRootView?.visibility = View.GONE
+            } else if (isQuiet && latestSettings.amoledAntiBurnInEnabled) {
+                scheduleIdleDimIfNeeded()
+            }
+        }
+
+        if (wasFloatingBanner) {
+            // Detached landscape banner: snap back to side-edge vertical compact pill cleanly
+            springAnimator.cancelAll()
+            expandedLayout.visibility = View.GONE
+            expandedLayout.alpha = 0f
+            syncCompactContainerVisibility()
+            pillContainer.alpha = 1f
+            pillContainer.translationY = 0f
+            pillContainer.layoutParams = pillContainer.layoutParams.apply {
+                width = targetW
+                height = targetH
+            }
+            pillBackground?.cornerRadius = targetRadius
+            finalizeCompactWindow()
+            springAnimator.animatePulseBounce(pillContainer)
+            return
+        }
+
+        val inactiveCompact = if (geometry.isLandscapeMode()) compactLayout else compactLandscapeLayout
+        inactiveCompact.visibility = View.GONE
         springAnimator.animateMorph(
             pillContainer = pillContainer,
             pillBackground = pillBackground,
-            compactContent = compactLayout,
+            compactContent = activeCompactView(),
             expandedContent = expandedLayout,
             targetWidthPx = targetW,
             targetHeightPx = targetH,
             targetCornerRadiusPx = targetRadius,
             expanding = false,
-            onFrameUpdate = { updateWindowPositionSafely() },
-            onComplete = {
-                val latestSettings = preferencesRepository.settings.value
-                val isIdleAndNoTorch = currentMode == IslandDisplayMode.IDLE && !IslandStateBus.isTorchOn.value
-                if (latestSettings.autoHideWhenIdle && isIdleAndNoTorch) {
-                    overlayRootView?.visibility = View.GONE
-                }
-            }
+            onComplete = finalizeCompactWindow
         )
     }
 
     private fun updateExpandedGeometryForCurrentMode() {
         if (!isExpanded || overlayRootView == null) return
-        applyExpandedTopClearance()
-        val targetW = computeExpandedWidthPx()
-        val targetH = computeExpandedHeightPx(currentMode)
-        springAnimator.animateMorph(
-            pillContainer = pillContainer,
-            pillBackground = pillBackground,
-            compactContent = compactLayout,
-            expandedContent = expandedLayout,
-            targetWidthPx = targetW,
-            targetHeightPx = targetH,
-            targetCornerRadiusPx = dpToPx(28).toFloat(),
-            expanding = true,
-            durationMs = 300L,
-            onFrameUpdate = { updateWindowPositionSafely() }
+        val params = windowParams ?: return
+        val settings = preferencesRepository.settings.value
+        val notif = IslandStateBus.activeNotification.value
+        val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
+        val changedPlacementMode = floatingBanner != isShowingFloatingBanner
+        isShowingFloatingBanner = floatingBanner
+
+        applyExpandedPadding(floatingBanner)
+        showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
+
+        if (changedPlacementMode) {
+            geometry.applyWindowPlacement(
+                params = params,
+                settings = settings,
+                expanded = true,
+                isFloatingBanner = floatingBanner,
+                isUsingAccessibilityLayer = isUsingAccessibilityLayer
+            )
+            updateLayoutSafely()
+        }
+
+        val targetW = geometry.computeExpandedWidthPx(
+            mode = currentMode,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+            settings = settings
         )
+        val targetH = geometry.computeExpandedHeightPx(
+            mode = currentMode,
+            hasQuickReplies = notif?.supportsQuickReply == true,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+            settings = settings
+        )
+        val targetRadius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
+
+        if (floatingBanner && changedPlacementMode) {
+            springAnimator.animateFloatingBannerIn(
+                pillContainer = pillContainer,
+                pillBackground = pillBackground,
+                compactContent = activeCompactView(),
+                expandedContent = expandedLayout,
+                targetWidthPx = targetW,
+                targetHeightPx = targetH,
+                targetCornerRadiusPx = targetRadius
+            )
+        } else {
+            springAnimator.animateMorph(
+                pillContainer = pillContainer,
+                pillBackground = pillBackground,
+                compactContent = activeCompactView(),
+                expandedContent = expandedLayout,
+                targetWidthPx = targetW,
+                targetHeightPx = targetH,
+                targetCornerRadiusPx = targetRadius,
+                expanding = true,
+                durationMs = 320L
+            )
+        }
     }
 
     private fun applyGeometryFromSettings(settings: IslandSettings) {
         val params = windowParams ?: return
         if (overlayRootView == null) return
 
-        params.x = if (isExpanded) 0 else dpToPx(settings.offsetXDp)
-        params.y = computeEffectiveWindowY(settings, expanded = isExpanded)
+        val floatingBanner = isExpanded && isShowingFloatingBanner
+        geometry.applyWindowPlacement(
+            params = params,
+            settings = settings,
+            expanded = isExpanded,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer
+        )
 
         if (!isExpanded) {
-            val compactW = dpToPx(settings.compactWidthDp)
-            val compactH = dpToPx(settings.compactHeightDp)
+            syncCompactContainerVisibility()
+            val compactW = geometry.computeCompactWidthPx(
+                settings = settings,
+                isRobotSpeaking = shouldWidenCompactForRobot(
+                    currentMode,
+                    IslandStateBus.robotState.value,
+                    IslandStateBus.isTorchOn.value
+                )
+            )
+            val compactH = geometry.computeCompactHeightPx(settings)
             pillContainer.layoutParams = pillContainer.layoutParams.apply {
                 width = compactW
                 height = compactH
             }
-            pillBackground?.cornerRadius = compactH / 2f
+            pillBackground?.cornerRadius = minOf(compactW, compactH) / 2f
+        } else {
+            applyExpandedPadding(floatingBanner)
         }
 
         updateLayoutSafely()
     }
 
-    private fun updateWindowPositionSafely() {
-        val params = windowParams ?: return
-        if (overlayRootView == null) return
+    private fun applyExpandedPadding(isFloatingBanner: Boolean) {
         val settings = preferencesRepository.settings.value
-        params.x = if (isExpanded) 0 else dpToPx(settings.offsetXDp)
-        params.y = computeEffectiveWindowY(settings, expanded = isExpanded)
-        updateLayoutSafely()
+        when {
+            isFloatingBanner -> {
+                val pad = geometry.dpToPx(14)
+                expandedLayout.setPadding(geometry.dpToPx(16), pad, geometry.dpToPx(16), pad)
+            }
+            geometry.isLandscapeMode() -> {
+                val baseSide = geometry.dpToPx(14)
+                val extraSide = geometry.computeLandscapeCutoutSidePaddingPx(
+                    isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+                    settings = settings
+                )
+                val leftPad = if (geometry.isCutoutOnRightSide()) baseSide else baseSide + extraSide
+                val rightPad = if (geometry.isCutoutOnRightSide()) baseSide + extraSide else baseSide
+                val vertPad = geometry.dpToPx(14)
+                expandedLayout.setPadding(leftPad, vertPad, rightPad, vertPad)
+            }
+            else -> {
+                val sidePad = geometry.dpToPx(16)
+                val bottomPad = geometry.dpToPx(16)
+                val topPad = geometry.dpToPx(14) + geometry.computePortraitPunchHoleTopPaddingPx(
+                    isUsingAccessibilityLayer = isUsingAccessibilityLayer,
+                    settings = settings
+                )
+                expandedLayout.setPadding(sidePad, topPad, sidePad, bottomPad)
+            }
+        }
+    }
+
+    private fun updateTouchCatcherPadding() {
+        if (!::rootTouchCatcher.isInitialized) return
+        if (isExpanded) {
+            val pad = geometry.dpToPx(4)
+            rootTouchCatcher.setPadding(pad, pad, pad, pad)
+        } else if (geometry.isLandscapeMode()) {
+            val inward = if (isUsingAccessibilityLayer) geometry.dpToPx(8) else geometry.dpToPx(16)
+            val rightCutout = geometry.isCutoutOnRightSide()
+            rootTouchCatcher.setPadding(
+                if (rightCutout) inward else geometry.dpToPx(2),
+                geometry.dpToPx(10),
+                if (rightCutout) geometry.dpToPx(2) else inward,
+                geometry.dpToPx(10)
+            )
+        } else {
+            val horiz = geometry.dpToPx(10)
+            val top = geometry.dpToPx(2)
+            val bottom = if (isUsingAccessibilityLayer) geometry.dpToPx(8) else geometry.dpToPx(18)
+            rootTouchCatcher.setPadding(horiz, top, horiz, bottom)
+        }
     }
 
     private fun updateLayoutSafely() {
@@ -1267,84 +2248,149 @@ class DynamicIslandOverlayService : Service() {
         }
     }
 
-    /**
-     * When running in standard TYPE_APPLICATION_OVERLAY (below the system status bar),
-     * expanded cards automatically shift below the status bar height so clock/signal/battery icons
-     * never overlap or block header buttons like Collapse/Aksi Cepat.
-     * When running in TYPE_ACCESSIBILITY_OVERLAY, the expanded card stays anchored at offsetYDp
-     * and cleanly covers the status bar while reserving punch-hole clearance padding at the top.
-     */
-    private fun computeEffectiveWindowY(settings: IslandSettings, expanded: Boolean): Int {
-        val userY = dpToPx(settings.offsetYDp)
-        if (!expanded) return userY
-        if (isUsingAccessibilityLayer) return userY
-        return maxOf(userY, getStatusBarHeightPx() + dpToPx(6))
-    }
-
-    private fun applyExpandedTopClearance() {
-        val sidePad = dpToPx(16)
-        val bottomPad = dpToPx(16)
-        val topPad = dpToPx(14) + computeExtraPunchHoleTopPaddingPx()
-        expandedLayout.setPadding(sidePad, topPad, sidePad, bottomPad)
-    }
-
-    private fun computeExtraPunchHoleTopPaddingPx(): Int {
-        if (!isUsingAccessibilityLayer) return 0
-        val offsetYDp = preferencesRepository.settings.value.offsetYDp
-        if (offsetYDp >= 18) return 0
-        val extraDp = ((18 - offsetYDp) * 0.6f).toInt().coerceIn(0, 10)
-        return dpToPx(extraDp)
-    }
-
-    private fun updateTouchCatcherPadding() {
-        if (!::rootTouchCatcher.isInitialized) return
-        if (isExpanded) {
-            val pad = dpToPx(4)
-            rootTouchCatcher.setPadding(pad, pad, pad, pad)
-        } else {
-            // Generous invisible touch hit-slop below/around compact pill so tapping right near
-            // the punch-hole edge registers effortlessly even when SystemUI intercepts the top strip
-            val horiz = dpToPx(10)
-            val top = dpToPx(2)
-            val bottom = if (isUsingAccessibilityLayer) dpToPx(8) else dpToPx(18)
-            rootTouchCatcher.setPadding(horiz, top, horiz, bottom)
-        }
-    }
-
-    private fun getStatusBarHeightPx(): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val metrics = appWindowManager.currentWindowMetrics
-            val top = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
-            if (top > 0) return top
-        }
-        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        if (resId > 0) {
-            val dimenPx = resources.getDimensionPixelSize(resId)
-            if (dimenPx > 0) return dimenPx
-        }
-        return dpToPx(36)
-    }
-
-    private fun computeExpandedWidthPx(): Int {
-        val screenWidth = resources.displayMetrics.widthPixels
-        val marginPx = dpToPx(24)
-        val maxPillWidth = dpToPx(356)
-        return (screenWidth - marginPx).coerceIn(dpToPx(280), maxPillWidth)
-    }
-
-    private fun computeExpandedHeightPx(mode: IslandDisplayMode): Int {
-        val baseDp = when (mode) {
-            IslandDisplayMode.NOTIFICATION -> {
-                val hasReplies = IslandStateBus.activeNotification.value?.supportsQuickReply == true
-                if (hasReplies) 212 else 140
+    private fun startAntiBurnInLoop() {
+        antiBurnInLoopJob?.cancel()
+        antiBurnInLoopJob = serviceScope.launch {
+            while (isActive) {
+                delay(BURN_IN_SHIFT_INTERVAL_MS)
+                val settings = preferencesRepository.settings.value
+                if (settings.amoledAntiBurnInEnabled &&
+                    overlayRootView?.visibility == View.VISIBLE &&
+                    !isExpanded &&
+                    !isDraggingPosition
+                ) {
+                    burnInStepIndex = (burnInStepIndex + 1) % BURN_IN_SHIFTS_DP.size
+                    val (dxDp, dyDp) = BURN_IN_SHIFTS_DP[burnInStepIndex]
+                    pillContainer.animate()
+                        .translationX(geometry.dpToPxF(dxDp))
+                        .translationY(geometry.dpToPxF(dyDp))
+                        .setDuration(650L)
+                        .start()
+                }
             }
-            IslandDisplayMode.MEDIA -> 144
-            IslandDisplayMode.CHARGING -> 98
-            IslandDisplayMode.TIMER -> 144
-            IslandDisplayMode.QUICK_ACTIONS -> 162
-            IslandDisplayMode.IDLE -> 76
         }
-        return dpToPx(baseDp) + computeExtraPunchHoleTopPaddingPx()
+    }
+
+    private fun startRobotAmbientLoop() {
+        robotAmbientJob?.cancel()
+        robotAmbientJob = serviceScope.launch {
+            while (isActive) {
+                delay(ROBOT_AMBIENT_INTERVAL_MS)
+                val settings = preferencesRepository.settings.value
+                val robot = IslandStateBus.robotState.value
+                if (!settings.robotCompanionEnabled ||
+                    isExpanded ||
+                    robot.isAiThinking ||
+                    robot.isSpeaking ||
+                    currentMode != IslandDisplayMode.ROBOT
+                ) {
+                    continue
+                }
+                ambientCycleStep++
+                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                val battery = IslandStateBus.batteryState.value
+                val media = IslandStateBus.activeMedia.value
+
+                when {
+                    battery.level <= 20 && !battery.isCharging -> {
+                        IslandStateBus.updateRobotState {
+                            it.copy(
+                                mood = RobotMood.ALERT,
+                                gesture = RobotGesture.IDLE,
+                                compactSpeech = "Baterai ${battery.level}%",
+                                isSpeaking = ambientCycleStep % 2 == 0,
+                                fullReply = "Perhatian! Baterai tersisa ${battery.level}%, sebaiknya colok charger ya."
+                            )
+                        }
+                        if (ambientCycleStep % 2 == 0) {
+                            RobotCompanionCoordinator.scheduleCompactSpeechReset(3500L)
+                        }
+                    }
+                    battery.isCharging -> {
+                        IslandStateBus.updateRobotState {
+                            it.copy(
+                                mood = RobotMood.CHARGING,
+                                gesture = RobotGesture.THUMBS_UP
+                            )
+                        }
+                    }
+                    media?.isPlaying == true -> {
+                        IslandStateBus.updateRobotState {
+                            it.copy(
+                                mood = RobotMood.MUSIC,
+                                gesture = RobotGesture.CHEER
+                            )
+                        }
+                    }
+                    hour >= 23 || hour < 5 -> {
+                        IslandStateBus.updateRobotState {
+                            it.copy(
+                                mood = RobotMood.SLEEPY,
+                                gesture = RobotGesture.IDLE
+                            )
+                        }
+                    }
+                    ambientCycleStep % 3 == 0 -> {
+                        val quickHello = if (hour in 5..11) "Semangat pagi!" else "Aku di sini!"
+                        IslandStateBus.updateRobotState {
+                            it.copy(
+                                mood = RobotMood.WAVE,
+                                gesture = RobotGesture.WAVE,
+                                compactSpeech = quickHello,
+                                isSpeaking = true
+                            )
+                        }
+                        RobotCompanionCoordinator.scheduleCompactSpeechReset(3200L)
+                    }
+                    else -> {
+                        IslandStateBus.updateRobotState {
+                            it.copy(
+                                mood = RobotMood.WATCHING,
+                                gesture = RobotGesture.IDLE
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleIdleDimIfNeeded() {
+        if (idleDimJob?.isActive == true) return
+        idleDimJob = serviceScope.launch {
+            delay(IDLE_OLED_DIM_DELAY_MS)
+            val settings = preferencesRepository.settings.value
+            val robot = IslandStateBus.robotState.value
+            val isQuiet = currentMode == IslandDisplayMode.IDLE ||
+                (currentMode == IslandDisplayMode.ROBOT && !robot.isSpeaking && !robot.isAiThinking)
+            if (settings.amoledAntiBurnInEnabled &&
+                isQuiet &&
+                !IslandStateBus.isTorchOn.value &&
+                !isExpanded &&
+                !isDraggingPosition
+            ) {
+                pillContainer.animate()
+                    .alpha(IDLE_OLED_DIM_ALPHA)
+                    .setDuration(750L)
+                    .start()
+            }
+        }
+    }
+
+    private fun wakeUpFromAntiBurnIn(resetTranslation: Boolean) {
+        idleDimJob?.cancel()
+        idleDimJob = null
+        if (!::pillContainer.isInitialized) return
+        if (pillContainer.alpha < 0.99f) {
+            pillContainer.animate().alpha(1f).setDuration(160L).start()
+        }
+        if (resetTranslation && (pillContainer.translationX != 0f || pillContainer.translationY != 0f)) {
+            pillContainer.animate()
+                .translationX(0f)
+                .translationY(0f)
+                .setDuration(180L)
+                .start()
+        }
     }
 
     private fun scheduleNotificationAutoCollapse(notificationKey: String) {
@@ -1371,6 +2417,17 @@ class DynamicIslandOverlayService : Service() {
             delay(CHARGING_BANNER_DURATION_MS)
             IslandStateBus.clearChargingBanner()
             if (isExpanded && currentMode == IslandDisplayMode.CHARGING) {
+                collapsePill()
+            }
+        }
+    }
+
+    private fun scheduleAccessoryBannerReset() {
+        autoDismissAccessoryJob?.cancel()
+        autoDismissAccessoryJob = serviceScope.launch {
+            delay(ACCESSORY_BANNER_DURATION_MS)
+            IslandStateBus.clearAccessoryBanner()
+            if (isExpanded && currentMode == IslandDisplayMode.ACCESSORY) {
                 collapsePill()
             }
         }
@@ -1467,6 +2524,44 @@ class DynamicIslandOverlayService : Service() {
         }
     }
 
+    private fun enterRobotComposeMode() {
+        if (overlayRootView == null) return
+        isComposingRobotPrompt = true
+        setWindowFocusable(true)
+        etRobotPrompt.post {
+            if (!isComposingRobotPrompt) return@post
+            etRobotPrompt.requestFocus()
+            etRobotPrompt.setSelection(etRobotPrompt.text?.length ?: 0)
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(etRobotPrompt, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun exitRobotComposeMode(clearText: Boolean) {
+        isComposingRobotPrompt = false
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        if (::etRobotPrompt.isInitialized) {
+            imm?.hideSoftInputFromWindow(etRobotPrompt.windowToken, 0)
+            etRobotPrompt.clearFocus()
+            if (clearText) {
+                etRobotPrompt.setText("")
+            }
+        }
+        if (!isComposingReply) {
+            setWindowFocusable(false)
+        }
+    }
+
+    private fun submitRobotPrompt() {
+        val prompt = etRobotPrompt.text?.toString()?.trim().orEmpty()
+        if (prompt.isEmpty()) {
+            enterRobotComposeMode()
+            return
+        }
+        exitRobotComposeMode(clearText = true)
+        RobotCompanionCoordinator.askRobot(prompt)
+    }
+
     private fun dispatchMediaControlCommand(command: MediaCommand, fallbackKeyCode: Int) {
         requestNotificationListenerRebindIfNeeded()
         if (IslandStateBus.isNotificationListenerBound.value) {
@@ -1551,27 +2646,23 @@ class DynamicIslandOverlayService : Service() {
         )
     }
 
-    private fun dpToPx(dp: Int): Int {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            dp.toFloat(),
-            resources.displayMetrics
-        ).toInt()
-    }
-
-    private fun pxToDp(px: Int): Int {
-        val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        return (px / density).toInt()
-    }
-
     private data class OverlayRenderSnapshot(
         val settings: IslandSettings,
         val notification: IslandNotification?,
         val media: IslandMediaState?,
         val battery: IslandBatteryState,
+        val accessory: IslandAccessoryState,
         val timer: IslandTimerState,
+        val robot: RobotCompanionState,
         val isTorchOn: Boolean,
         val volumePercent: Int
+    )
+
+    private data class SecondaryOverlayState(
+        val accessory: IslandAccessoryState,
+        val isTorchOn: Boolean,
+        val volumePercent: Int,
+        val robot: RobotCompanionState
     )
 
     companion object {
@@ -1585,6 +2676,23 @@ class DynamicIslandOverlayService : Service() {
         private const val NOTIFICATION_AUTO_COLLAPSE_MS = 5500L
         private const val NOTIFICATION_COMPACT_LINGER_MS = 3500L
         private const val CHARGING_BANNER_DURATION_MS = 4500L
+        private const val ACCESSORY_BANNER_DURATION_MS = 4500L
+        private const val BURN_IN_SHIFT_INTERVAL_MS = 45_000L
+        private const val ROBOT_AMBIENT_INTERVAL_MS = 24_000L
+        private const val IDLE_OLED_DIM_DELAY_MS = 12_000L
+        private const val IDLE_OLED_DIM_ALPHA = 0.84f
+
+        private val BURN_IN_SHIFTS_DP = listOf(
+            0f to 0f,
+            1.5f to 0f,
+            1.5f to 1.5f,
+            0f to 1.5f,
+            -1.5f to 1.5f,
+            -1.5f to 0f,
+            -1.5f to -1.5f,
+            0f to -1.5f,
+            1.5f to -1.5f
+        )
 
         fun start(context: Context) {
             val intent = Intent(context, DynamicIslandOverlayService::class.java)

@@ -117,6 +117,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
         }
 
         val replyPair = extractQuickReplyAction(notification)
+        val isSystemOrCall = isSystemOrCallNotification(statusBarNotif.packageName, notification)
         val isDemoTestNotification = statusBarNotif.packageName == packageName &&
             notification.channelId == DynamicIslandOverlayService.CHANNEL_DEMO_ID
         if (!isDemoTestNotification) {
@@ -124,7 +125,11 @@ class IslandNotificationListenerService : NotificationListenerService() {
             if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && replyPair == null) {
                 return
             }
-            if (statusBarNotif.isOngoing && replyPair == null) return
+            val allowOngoingLive = notification.category == Notification.CATEGORY_CALL ||
+                notification.category == Notification.CATEGORY_NAVIGATION ||
+                notification.category == Notification.CATEGORY_ALARM ||
+                notification.fullScreenIntent != null
+            if (statusBarNotif.isOngoing && replyPair == null && !allowOngoingLive) return
         }
 
         val safeExtras = extras ?: return
@@ -146,9 +151,34 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 appIcon = iconDrawable,
                 contentIntent = notification.contentIntent,
                 replyAction = replyPair?.first,
-                remoteInput = replyPair?.second
+                remoteInput = replyPair?.second,
+                isSystemOrLiveActivity = isSystemOrCall
             )
         )
+    }
+
+    private fun isSystemOrCallNotification(pkg: String, notification: Notification): Boolean {
+        val category = notification.category
+        if (category == Notification.CATEGORY_CALL ||
+            category == Notification.CATEGORY_ALARM ||
+            category == Notification.CATEGORY_SYSTEM ||
+            category == Notification.CATEGORY_STATUS ||
+            category == Notification.CATEGORY_NAVIGATION ||
+            category == Notification.CATEGORY_PROGRESS ||
+            category == Notification.CATEGORY_ERROR
+        ) {
+            return true
+        }
+        if (notification.fullScreenIntent != null) return true
+        val lowerPkg = pkg.lowercase()
+        return lowerPkg == "android" ||
+            lowerPkg == "com.android.systemui" ||
+            lowerPkg == "com.android.phone" ||
+            lowerPkg == "com.android.server.telecom" ||
+            lowerPkg.contains("dialer") ||
+            lowerPkg.contains("incallui") ||
+            lowerPkg.contains("telecom") ||
+            lowerPkg == "com.xiaomi.bluetooth"
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

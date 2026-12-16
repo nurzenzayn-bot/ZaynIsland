@@ -125,4 +125,28 @@
     <string name="perm_accessibility_title">Tampil di Atas Status Bar (Disarankan)</string>
     <string name="perm_accessibility_desc">Mengatasi kapsul tertutup jam/sinyal &amp; sulit disentuh saat kecil pada Android 12–15 &amp; HyperOS</string>
     <string name="preset_below_statusbar">Bawah Status Bar</string>
+
+    <!-- AMOLED Anti-Burn-In & Audio Accessory -->
+    <string name="feature_amoled_burn_in">Proteksi Anti Burn-In AMOLED</string>
+    <string name="feature_amoled_burn_in_desc">Geser piksel kapsul secara halus &amp; redupkan garis tepi saat idle untuk melindungi layar OLED</string>
+    <string name="island_accessory_connected">Perangkat Audio Terhubung</string>
+    <string name="island_cd_accessory">Ikon perangkat audio</string>
+
+    <!-- Interactive Robot Companion & AI Assistant -->
+    <string name="feature_robot_companion">Asisten Robot Interaktif</string>
+    <string name="feature_robot_companion_desc">Wajah robot memantau di kiri kamera &amp; tangan melambai plus ucapan di kanan kamera</string>
+    <string name="robot_assistant_name">Nova • Asisten Robot</string>
+    <string name="robot_prompt_hint">Tanya asisten robot…</string>
+    <string name="robot_cd_face">Wajah robot asisten</string>
+    <string name="robot_cd_arm">Tangan robot melambai</string>
+    <string name="robot_cd_send">Kirim pertanyaan ke robot</string>
+    <string name="robot_chip_greet">Sapa</string>
+    <string name="robot_chip_status">Cek HP</string>
+    <string name="robot_chip_focus">Tips Fokus</string>
+    <string name="robot_btn_hub">Aksi Cepat</string>
+    <string name="robot_section_title">Asisten Robot Kamera</string>
+    <string name="robot_section_subtitle">Ketuk wajah robot untuk berinteraksi atau ajukan pertanyaan langsung lewat AI</string>
+    <string name="robot_btn_pat">Elus Robot</string>
+    <string name="robot_btn_wave">Lambai &amp; Sapa</string>
+    <string name="robot_btn_open_overlay">Buka di Kapsul</string>
 </resources>

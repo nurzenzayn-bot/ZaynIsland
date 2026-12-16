@@ -15,6 +15,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.MainActivity
 import com.example.R
+import com.example.dynamicisland.ai.RobotCompanionCoordinator
 import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
 import com.example.dynamicisland.model.IslandBatteryState
@@ -23,6 +24,7 @@ import com.example.dynamicisland.model.IslandMediaState
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
+import com.example.dynamicisland.model.RobotCompanionState
 import com.example.dynamicisland.service.DynamicIslandOverlayService
 import com.example.dynamicisland.util.PermissionHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +51,7 @@ data class IslandControlUiState(
     val mediaVolumePercent: Int = 50,
     val activeMedia: IslandMediaState? = null,
     val activeNotification: IslandNotification? = null,
+    val robotState: RobotCompanionState = RobotCompanionState(),
     val isHyperOsDevice: Boolean = false
 )
 
@@ -60,9 +63,10 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
     private val liveActivityFlow = combine(
         IslandStateBus.timerState,
         IslandStateBus.isTorchOn,
-        IslandStateBus.mediaVolumePercent
-    ) { timer, torch, volume ->
-        Triple(timer, torch, volume)
+        IslandStateBus.mediaVolumePercent,
+        IslandStateBus.robotState
+    ) { timer, torch, volume, robot ->
+        LiveActivityBundle(timer, torch, volume, robot)
     }
 
     val uiState: StateFlow<IslandControlUiState> = combine(
@@ -71,18 +75,19 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         IslandStateBus.isOverlayRunning,
         IslandStateBus.batteryState,
         liveActivityFlow
-    ) { settings, permissions, running, battery, (timer, torch, volume) ->
+    ) { settings, permissions, running, battery, live ->
         IslandControlUiState(
             settings = settings,
             permissions = permissions,
             isOverlayRunning = running,
             isListenerBound = IslandStateBus.isNotificationListenerBound.value,
             batteryState = battery,
-            timerState = timer,
-            isTorchOn = torch,
-            mediaVolumePercent = volume,
+            timerState = live.timer,
+            isTorchOn = live.torch,
+            mediaVolumePercent = live.volume,
             activeMedia = IslandStateBus.activeMedia.value,
             activeNotification = IslandStateBus.activeNotification.value,
+            robotState = live.robot,
             isHyperOsDevice = PermissionHelper.isXiaomiOrHyperOs()
         )
     }.stateIn(
@@ -97,8 +102,16 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
             timerState = IslandStateBus.timerState.value,
             isTorchOn = IslandStateBus.isTorchOn.value,
             mediaVolumePercent = IslandStateBus.mediaVolumePercent.value,
+            robotState = IslandStateBus.robotState.value,
             isHyperOsDevice = PermissionHelper.isXiaomiOrHyperOs()
         )
+    )
+
+    private data class LiveActivityBundle(
+        val timer: IslandTimerState,
+        val torch: Boolean,
+        val volume: Int,
+        val robot: RobotCompanionState
     )
 
     fun refreshPermissions() {
@@ -181,6 +194,39 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
 
     fun setDragToRepositionEnabled(enabled: Boolean) {
         repository.updateSettings { it.copy(dragToRepositionEnabled = enabled) }
+    }
+
+    fun setAmoledAntiBurnInEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(amoledAntiBurnInEnabled = enabled) }
+    }
+
+    fun setRobotCompanionEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(robotCompanionEnabled = enabled) }
+        if (enabled) {
+            RobotCompanionCoordinator.triggerLocalGreeting()
+        }
+    }
+
+    fun patRobot() {
+        if (IslandStateBus.isOverlayRunning.value) {
+            IslandStateBus.sendOverlayCommand(IslandCommand.PatRobot)
+        } else {
+            RobotCompanionCoordinator.patRobot()
+        }
+    }
+
+    fun waveAndGreetRobot() {
+        RobotCompanionCoordinator.triggerLocalGreeting()
+    }
+
+    fun askRobot(prompt: String) {
+        RobotCompanionCoordinator.askRobot(prompt)
+    }
+
+    fun openRobotInOverlay(): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.OpenRobotAssistant)
+        return true
     }
 
     fun startLiveTimer(durationSeconds: Int, label: String): Boolean {

@@ -31,13 +31,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -50,16 +56,19 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +76,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -92,12 +103,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.dynamicisland.model.IslandDisplayMode
 import com.example.dynamicisland.model.IslandSettings
+import com.example.dynamicisland.model.RobotCompanionState
+import com.example.dynamicisland.model.RobotMood
+import com.example.dynamicisland.view.RobotArmView
+import com.example.dynamicisland.view.RobotFaceView
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldGlow
@@ -134,6 +151,12 @@ fun DynamicIslandScreen(
     onToggleAutoHideIdle: (Boolean) -> Unit,
     onToggleGestures: (Boolean) -> Unit,
     onToggleDragMode: (Boolean) -> Unit,
+    onToggleAmoledAntiBurnIn: (Boolean) -> Unit,
+    onToggleRobotCompanion: (Boolean) -> Unit,
+    onPatRobot: () -> Unit,
+    onWaveRobot: () -> Unit,
+    onAskRobot: (String) -> Unit,
+    onOpenRobotInOverlay: () -> Unit,
     onStartLiveTimer: (Int, String) -> Unit,
     onToggleLiveTimerPause: () -> Unit,
     onAddLiveTimerMinute: () -> Unit,
@@ -190,7 +213,8 @@ fun DynamicIslandScreen(
                 item(key = "preview_stage") {
                     InteractiveIslandPreviewCard(
                         settings = uiState.settings,
-                        batteryLevel = uiState.batteryState.level
+                        batteryLevel = uiState.batteryState.level,
+                        robotState = uiState.robotState
                     )
                 }
 
@@ -199,6 +223,19 @@ fun DynamicIslandScreen(
                         isEnabled = uiState.isOverlayRunning,
                         hasOverlayPermission = uiState.permissions.hasOverlayPermission,
                         onToggle = onToggleOverlay
+                    )
+                }
+
+                item(key = "robot_assistant") {
+                    RobotAssistantCard(
+                        robotState = uiState.robotState,
+                        isRobotEnabled = uiState.settings.robotCompanionEnabled,
+                        isOverlayRunning = uiState.isOverlayRunning,
+                        onToggleEnabled = onToggleRobotCompanion,
+                        onPatRobot = onPatRobot,
+                        onWaveRobot = onWaveRobot,
+                        onAskRobot = onAskRobot,
+                        onOpenInOverlay = onOpenRobotInOverlay
                     )
                 }
 
@@ -251,7 +288,9 @@ fun DynamicIslandScreen(
                         onToggleShowCharging = onToggleShowCharging,
                         onToggleAutoHideIdle = onToggleAutoHideIdle,
                         onToggleGestures = onToggleGestures,
-                        onToggleDragMode = onToggleDragMode
+                        onToggleDragMode = onToggleDragMode,
+                        onToggleAmoledAntiBurnIn = onToggleAmoledAntiBurnIn,
+                        onToggleRobotCompanion = onToggleRobotCompanion
                     )
                 }
 
@@ -325,9 +364,10 @@ private fun HeaderSection(isRunning: Boolean) {
 @Composable
 private fun InteractiveIslandPreviewCard(
     settings: IslandSettings,
-    batteryLevel: Int
+    batteryLevel: Int,
+    robotState: RobotCompanionState
 ) {
-    var previewMode by remember { mutableStateOf(IslandDisplayMode.MEDIA) }
+    var previewMode by remember { mutableStateOf(IslandDisplayMode.ROBOT) }
     var isPreviewExpanded by remember { mutableStateOf(false) }
     var previewPlaying by remember { mutableStateOf(true) }
     var previewTorchOn by remember { mutableStateOf(false) }
@@ -335,7 +375,13 @@ private fun InteractiveIslandPreviewCard(
     var previewReplyStatus by remember { mutableStateOf<String?>(null) }
 
     val targetWidth by animateDpAsState(
-        targetValue = if (isPreviewExpanded) 296.dp else settings.compactWidthDp.dp.coerceIn(104.dp, 220.dp),
+        targetValue = if (isPreviewExpanded) {
+            296.dp
+        } else if (previewMode == IslandDisplayMode.ROBOT && robotState.isSpeaking) {
+            196.dp
+        } else {
+            settings.compactWidthDp.dp.coerceIn(104.dp, 220.dp)
+        },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -348,7 +394,7 @@ private fun InteractiveIslandPreviewCard(
             when (previewMode) {
                 IslandDisplayMode.CHARGING -> 88.dp
                 IslandDisplayMode.IDLE -> 72.dp
-                IslandDisplayMode.NOTIFICATION -> 132.dp
+                IslandDisplayMode.NOTIFICATION, IslandDisplayMode.ROBOT -> 132.dp
                 IslandDisplayMode.QUICK_ACTIONS -> 124.dp
                 else -> 114.dp
             }
@@ -443,11 +489,16 @@ private fun InteractiveIslandPreviewCard(
                         label = "previewContent"
                     ) { (expanded, mode) ->
                         if (!expanded) {
-                            PreviewCompactContent(mode = mode, batteryLevel = batteryLevel)
+                            PreviewCompactContent(
+                                mode = mode,
+                                batteryLevel = batteryLevel,
+                                robotState = robotState
+                            )
                         } else {
                             PreviewExpandedContent(
                                 mode = mode,
                                 batteryLevel = batteryLevel,
+                                robotState = robotState,
                                 isPlaying = previewPlaying,
                                 isTorchOn = previewTorchOn,
                                 volumePercent = previewVolume,
@@ -483,6 +534,7 @@ private fun InteractiveIslandPreviewCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val modes = listOf(
+                    IslandDisplayMode.ROBOT to "Robot AI",
                     IslandDisplayMode.MEDIA to "Musik",
                     IslandDisplayMode.NOTIFICATION to "Notif + Balas",
                     IslandDisplayMode.TIMER to "Timer",
@@ -516,13 +568,51 @@ private fun InteractiveIslandPreviewCard(
 }
 
 @Composable
-private fun PreviewCompactContent(mode: IslandDisplayMode, batteryLevel: Int) {
+private fun PreviewCompactContent(
+    mode: IslandDisplayMode,
+    batteryLevel: Int,
+    robotState: RobotCompanionState
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         when (mode) {
+            IslandDisplayMode.ROBOT -> {
+                AndroidView(
+                    factory = { context -> RobotFaceView(context) },
+                    update = { view -> view.setMood(robotState.mood, robotState.isSpeaking) },
+                    modifier = Modifier.size(width = 26.dp, height = 20.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF141414))
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (robotState.isSpeaking && robotState.compactSpeech.isNotBlank()) {
+                        Text(
+                            text = robotState.compactSpeech,
+                            fontSize = 10.sp,
+                            color = Color(0xFFE0F2FE),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 68.dp)
+                        )
+                    }
+                    AndroidView(
+                        factory = { context -> RobotArmView(context) },
+                        update = { view -> view.setGesture(robotState.gesture) },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             IslandDisplayMode.MEDIA -> {
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
@@ -613,6 +703,22 @@ private fun PreviewCompactContent(mode: IslandDisplayMode, batteryLevel: Int) {
                 )
             }
 
+            IslandDisplayMode.ACCESSORY -> {
+                Icon(
+                    imageVector = Icons.Rounded.Headphones,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "TWS",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ElectricCyan
+                )
+            }
+
             IslandDisplayMode.IDLE -> {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -634,6 +740,7 @@ private fun PreviewCompactContent(mode: IslandDisplayMode, batteryLevel: Int) {
 private fun PreviewExpandedContent(
     mode: IslandDisplayMode,
     batteryLevel: Int,
+    robotState: RobotCompanionState,
     isPlaying: Boolean,
     isTorchOn: Boolean,
     volumePercent: Int,
@@ -1037,6 +1144,103 @@ private fun PreviewExpandedContent(
             }
         }
 
+        IslandDisplayMode.ACCESSORY -> {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Headphones,
+                        contentDescription = null,
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "AirPods / TWS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Perangkat Audio Terhubung",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+                Text(
+                    text = "OK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan,
+                    modifier = Modifier.clickable { onCollapse() }
+                )
+            }
+        }
+
+        IslandDisplayMode.ROBOT -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AndroidView(
+                            factory = { context -> RobotFaceView(context) },
+                            update = { view -> view.setMood(robotState.mood, robotState.isSpeaking) },
+                            modifier = Modifier.size(width = 36.dp, height = 28.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Nova • Asisten Robot",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Memantau • Baterai $batteryLevel%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricCyan
+                            )
+                        }
+                    }
+                    AndroidView(
+                        factory = { context -> RobotArmView(context) },
+                        update = { view -> view.setGesture(robotState.gesture) },
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Text(
+                    text = robotState.fullReply,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = "Tutup",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan,
+                        modifier = Modifier.clickable { onCollapse() }
+                    )
+                }
+            }
+        }
+
         IslandDisplayMode.IDLE -> {
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -1061,6 +1265,351 @@ private fun PreviewExpandedContent(
                     color = ElectricCyan,
                     modifier = Modifier.clickable { onCollapse() }
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RobotAssistantCard(
+    robotState: RobotCompanionState,
+    isRobotEnabled: Boolean,
+    isOverlayRunning: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onPatRobot: () -> Unit,
+    onWaveRobot: () -> Unit,
+    onAskRobot: (String) -> Unit,
+    onOpenInOverlay: () -> Unit
+) {
+    var promptText by remember { mutableStateOf("") }
+
+    val moodLabel = when (robotState.mood) {
+        RobotMood.WATCHING -> "Memantau"
+        RobotMood.HAPPY -> "Senang"
+        RobotMood.WAVE -> "Menyapa"
+        RobotMood.THINKING -> "Berpikir…"
+        RobotMood.SPEAKING -> "Berbicara"
+        RobotMood.MUSIC -> "Mode Musik"
+        RobotMood.CHARGING -> "Mengisi Daya"
+        RobotMood.LOVE -> "Disayang"
+        RobotMood.SLEEPY -> "Mengantuk"
+        RobotMood.ALERT -> "Siaga"
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
+        border = BorderStroke(
+            1.dp,
+            if (isRobotEnabled) ElectricCyan.copy(alpha = 0.55f) else ObsidianOutline
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ElectricCyan.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SmartToy,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = stringResource(R.string.robot_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = moodLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (robotState.aiError != null) AmberWarning else ElectricCyan
+                        )
+                    }
+                }
+                Switch(
+                    checked = isRobotEnabled,
+                    onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.testTag("switch_robot_companion_card"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF04101A),
+                        checkedTrackColor = ElectricCyan,
+                        uncheckedTrackColor = ObsidianSurfaceVariant
+                    )
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.robot_section_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Interactive mini camera-cutout robot stage (face left, camera center, waving arm + speech right)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("robot_stage_pill")
+                    .clickable { onPatRobot() },
+                shape = RoundedCornerShape(999.dp),
+                color = PureBlackPill,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    AndroidView(
+                        factory = { context -> RobotFaceView(context) },
+                        update = { view -> view.setMood(robotState.mood, robotState.isSpeaking) },
+                        modifier = Modifier.size(width = 48.dp, height = 36.dp)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1A1A1A))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (robotState.compactSpeech.isNotBlank()) {
+                            Text(
+                                text = robotState.compactSpeech,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFFE0F2FE),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 120.dp)
+                            )
+                        }
+                        AndroidView(
+                            factory = { context -> RobotArmView(context) },
+                            update = { view -> view.setGesture(robotState.gesture) },
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                }
+            }
+
+            // Speech bubble / AI answer display
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (robotState.aiError != null) {
+                    AmberWarning.copy(alpha = 0.12f)
+                } else {
+                    ObsidianSurfaceVariant
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (robotState.aiError != null) AmberWarning.copy(alpha = 0.5f) else ObsidianOutline
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (robotState.isAiThinking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = ElectricCyan
+                        )
+                    }
+                    Text(
+                        text = when {
+                            robotState.isAiThinking -> "Nova sedang memikirkan jawaban…"
+                            robotState.aiError != null -> "Terjadi kendala AI: ${robotState.aiError}"
+                            else -> robotState.fullReply
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (robotState.aiError != null) {
+                            AmberWarning
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onPatRobot,
+                    modifier = Modifier.testTag("btn_robot_pat"),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = Color(0xFFFB7185),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.robot_btn_pat))
+                }
+
+                OutlinedButton(
+                    onClick = onWaveRobot,
+                    modifier = Modifier.testTag("btn_robot_wave"),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WavingHand,
+                        contentDescription = null,
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.robot_btn_wave))
+                }
+
+                Button(
+                    onClick = onOpenInOverlay,
+                    modifier = Modifier.testTag("btn_robot_open_overlay"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isOverlayRunning) ElectricCyan else ObsidianSurfaceVariant,
+                        contentColor = if (isOverlayRunning) Color(0xFF04101A) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.robot_btn_open_overlay))
+                }
+            }
+
+            // Quick AI prompt chips
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "Cek kondisi HP" to "Cek kondisi baterai, waktu, dan musik saat ini lalu beri saran singkat.",
+                    "Tips Fokus" to "Berikan satu tips fokus singkat untuk aktivitas sekarang.",
+                    "Beri Semangat" to "Berikan kalimat penyemangat singkat yang ceria."
+                ).forEach { (chipLabel, prompt) ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onAskRobot(prompt) },
+                        label = { Text(text = chipLabel, style = MaterialTheme.typography.labelLarge) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = ObsidianSurfaceVariant,
+                            labelColor = ElectricCyan
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = ObsidianOutline
+                        )
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = promptText,
+                    onValueChange = { promptText = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.robot_prompt_hint),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            val clean = promptText.trim()
+                            if (clean.isNotEmpty() && !robotState.isAiThinking) {
+                                onAskRobot(clean)
+                                promptText = ""
+                            }
+                        }
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricCyan,
+                        unfocusedBorderColor = ObsidianOutline,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("et_robot_dashboard_prompt")
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = if (promptText.isNotBlank() && !robotState.isAiThinking) {
+                        ElectricCyan
+                    } else {
+                        ObsidianSurfaceVariant
+                    }
+                ) {
+                    IconButton(
+                        onClick = {
+                            val clean = promptText.trim()
+                            if (clean.isNotEmpty() && !robotState.isAiThinking) {
+                                onAskRobot(clean)
+                                promptText = ""
+                            }
+                        },
+                        enabled = promptText.isNotBlank() && !robotState.isAiThinking,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("btn_robot_dashboard_send")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(R.string.robot_cd_send),
+                            tint = if (promptText.isNotBlank() && !robotState.isAiThinking) {
+                                Color(0xFF04101A)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -1561,7 +2110,9 @@ private fun FeatureTogglesCard(
     onToggleShowCharging: (Boolean) -> Unit,
     onToggleAutoHideIdle: (Boolean) -> Unit,
     onToggleGestures: (Boolean) -> Unit,
-    onToggleDragMode: (Boolean) -> Unit
+    onToggleDragMode: (Boolean) -> Unit,
+    onToggleAmoledAntiBurnIn: (Boolean) -> Unit,
+    onToggleRobotCompanion: (Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1578,6 +2129,17 @@ private fun FeatureTogglesCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.SmartToy,
+                title = stringResource(R.string.feature_robot_companion),
+                subtitle = stringResource(R.string.feature_robot_companion_desc),
+                checked = settings.robotCompanionEnabled,
+                testTag = "switch_feature_robot_companion",
+                onCheckedChange = onToggleRobotCompanion
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
 
             FeatureSwitchRow(
                 icon = Icons.Rounded.NotificationsActive,
@@ -1608,6 +2170,17 @@ private fun FeatureTogglesCard(
                 checked = settings.showChargingIndicator,
                 testTag = "switch_feature_charging",
                 onCheckedChange = onToggleShowCharging
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.Brightness4,
+                title = stringResource(R.string.feature_amoled_burn_in),
+                subtitle = stringResource(R.string.feature_amoled_burn_in_desc),
+                checked = settings.amoledAntiBurnInEnabled,
+                testTag = "switch_feature_amoled_burn_in",
+                onCheckedChange = onToggleAmoledAntiBurnIn
             )
 
             HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))

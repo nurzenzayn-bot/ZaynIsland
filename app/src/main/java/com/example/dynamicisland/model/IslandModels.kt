@@ -20,7 +20,9 @@ data class IslandSettings(
     val showChargingIndicator: Boolean = true,
     val autoHideWhenIdle: Boolean = false,
     val gestureControlsEnabled: Boolean = true,
-    val dragToRepositionEnabled: Boolean = false
+    val dragToRepositionEnabled: Boolean = false,
+    val amoledAntiBurnInEnabled: Boolean = true,
+    val robotCompanionEnabled: Boolean = true
 ) {
     companion object {
         const val MIN_OFFSET_X = -160
@@ -35,8 +37,53 @@ data class IslandSettings(
 }
 
 /**
+ * Facial expressions rendered on the left-of-camera animated robot visor.
+ */
+enum class RobotMood {
+    WATCHING,
+    HAPPY,
+    WAVE,
+    THINKING,
+    SPEAKING,
+    MUSIC,
+    CHARGING,
+    LOVE,
+    SLEEPY,
+    ALERT
+}
+
+/**
+ * Articulated hand gestures rendered on the right-of-camera robot arm.
+ */
+enum class RobotGesture {
+    IDLE,
+    WAVE,
+    SALUTE,
+    THUMBS_UP,
+    CHEER,
+    THINK_CHIN
+}
+
+/**
+ * Live state for the interactive Dynamic Island robot companion & AI assistant.
+ */
+data class RobotCompanionState(
+    val mood: RobotMood = RobotMood.WATCHING,
+    val gesture: RobotGesture = RobotGesture.WAVE,
+    val compactSpeech: String = "Halo! Aku siap bantu",
+    val isSpeaking: Boolean = false,
+    val fullReply: String = "Halo! Aku asisten robotmu di Dynamic Island. Ketuk wajahku atau tanyakan apa saja!",
+    val lastUserPrompt: String = "",
+    val isAiThinking: Boolean = false,
+    val aiError: String? = null,
+    val petCount: Int = 0,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+/**
  * Active incoming notification captured by IslandNotificationListenerService,
- * including optional RemoteInput action for one-tap Quick Replies.
+ * including optional RemoteInput action for one-tap/inline Replies and whether
+ * it represents a system/call activity (for smart landscape orientation behavior).
  */
 data class IslandNotification(
     val key: String,
@@ -48,7 +95,8 @@ data class IslandNotification(
     val appIcon: Drawable? = null,
     val contentIntent: PendingIntent? = null,
     val replyAction: Notification.Action? = null,
-    val remoteInput: RemoteInput? = null
+    val remoteInput: RemoteInput? = null,
+    val isSystemOrLiveActivity: Boolean = false
 ) {
     val supportsQuickReply: Boolean
         get() = replyAction != null && remoteInput != null
@@ -75,6 +123,16 @@ data class IslandBatteryState(
     val level: Int = 100,
     val isCharging: Boolean = false,
     val chargeSource: String = "Baterai",
+    val isTransientBannerActive: Boolean = false,
+    val lastEventTimestamp: Long = 0L
+)
+
+/**
+ * Transient Bluetooth/AirPods/wired audio accessory connection state.
+ */
+data class IslandAccessoryState(
+    val deviceName: String = "",
+    val deviceTypeLabel: String = "Audio Terhubung",
     val isTransientBannerActive: Boolean = false,
     val lastEventTimestamp: Long = 0L
 )
@@ -107,9 +165,11 @@ data class IslandTimerState(
  */
 enum class IslandDisplayMode {
     IDLE,
+    ROBOT,
     NOTIFICATION,
     MEDIA,
     CHARGING,
+    ACCESSORY,
     TIMER,
     QUICK_ACTIONS
 }
@@ -131,6 +191,9 @@ sealed class IslandCommand {
     data object SimulateChargingBanner : IslandCommand()
     data object Collapse : IslandCommand()
     data object OpenQuickActions : IslandCommand()
+    data object OpenRobotAssistant : IslandCommand()
+    data object PatRobot : IslandCommand()
+    data class AskRobot(val prompt: String) : IslandCommand()
     data object ToggleTorch : IslandCommand()
     data class StartTimer(val durationSeconds: Int, val label: String) : IslandCommand()
     data object ToggleTimerPause : IslandCommand()

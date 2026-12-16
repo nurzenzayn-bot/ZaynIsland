@@ -1,17 +1,20 @@
 package com.example.dynamicisland.data
 
+import com.example.dynamicisland.model.IslandAccessoryState
 import com.example.dynamicisland.model.IslandBatteryState
 import com.example.dynamicisland.model.IslandCommand
 import com.example.dynamicisland.model.IslandMediaState
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.MediaCommand
+import com.example.dynamicisland.model.RobotCompanionState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * In-process reactive state bus connecting IslandNotificationListenerService,
@@ -37,8 +40,14 @@ object IslandStateBus {
     private val _batteryState = MutableStateFlow(IslandBatteryState())
     val batteryState: StateFlow<IslandBatteryState> = _batteryState.asStateFlow()
 
+    private val _accessoryState = MutableStateFlow(IslandAccessoryState())
+    val accessoryState: StateFlow<IslandAccessoryState> = _accessoryState.asStateFlow()
+
     private val _timerState = MutableStateFlow(IslandTimerState())
     val timerState: StateFlow<IslandTimerState> = _timerState.asStateFlow()
+
+    private val _robotState = MutableStateFlow(RobotCompanionState())
+    val robotState: StateFlow<RobotCompanionState> = _robotState.asStateFlow()
 
     private val _isTorchOn = MutableStateFlow(false)
     val isTorchOn: StateFlow<Boolean> = _isTorchOn.asStateFlow()
@@ -54,6 +63,12 @@ object IslandStateBus {
 
     private val _overlayCommands = MutableSharedFlow<IslandCommand>(extraBufferCapacity = 24)
     val overlayCommands: SharedFlow<IslandCommand> = _overlayCommands.asSharedFlow()
+
+    fun updateRobotState(transform: (RobotCompanionState) -> RobotCompanionState) {
+        _robotState.update { current ->
+            transform(current).copy(updatedAtMillis = System.currentTimeMillis())
+        }
+    }
 
     fun setOverlayRunning(running: Boolean) {
         _isOverlayRunning.value = running
@@ -100,6 +115,19 @@ object IslandStateBus {
 
     fun clearChargingBanner() {
         _batteryState.value = _batteryState.value.copy(isTransientBannerActive = false)
+    }
+
+    fun postAccessoryConnected(deviceName: String, deviceTypeLabel: String) {
+        _accessoryState.value = IslandAccessoryState(
+            deviceName = deviceName,
+            deviceTypeLabel = deviceTypeLabel,
+            isTransientBannerActive = true,
+            lastEventTimestamp = System.currentTimeMillis()
+        )
+    }
+
+    fun clearAccessoryBanner() {
+        _accessoryState.value = _accessoryState.value.copy(isTransientBannerActive = false)
     }
 
     fun updateTimer(state: IslandTimerState) {

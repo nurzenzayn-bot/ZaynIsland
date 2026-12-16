@@ -94,7 +94,9 @@ class IslandPreferencesRepository private constructor(context: Context) {
             showChargingIndicator = prefs.getBoolean(KEY_SHOW_CHARGING, true),
             autoHideWhenIdle = prefs.getBoolean(KEY_AUTO_HIDE_IDLE, false),
             gestureControlsEnabled = prefs.getBoolean(KEY_GESTURES_ENABLED, true),
-            dragToRepositionEnabled = prefs.getBoolean(KEY_DRAG_MODE_ENABLED, false)
+            dragToRepositionEnabled = prefs.getBoolean(KEY_DRAG_MODE_ENABLED, false),
+            amoledAntiBurnInEnabled = prefs.getBoolean(KEY_AMOLED_ANTI_BURN_IN, true),
+            robotCompanionEnabled = prefs.getBoolean(KEY_ROBOT_COMPANION, true)
         ).sanitized()
     }
 
@@ -111,6 +113,8 @@ class IslandPreferencesRepository private constructor(context: Context) {
             .putBoolean(KEY_AUTO_HIDE_IDLE, settings.autoHideWhenIdle)
             .putBoolean(KEY_GESTURES_ENABLED, settings.gestureControlsEnabled)
             .putBoolean(KEY_DRAG_MODE_ENABLED, settings.dragToRepositionEnabled)
+            .putBoolean(KEY_AMOLED_ANTI_BURN_IN, settings.amoledAntiBurnInEnabled)
+            .putBoolean(KEY_ROBOT_COMPANION, settings.robotCompanionEnabled)
             .apply()
     }
 
@@ -134,6 +138,8 @@ class IslandPreferencesRepository private constructor(context: Context) {
         private const val KEY_AUTO_HIDE_IDLE = "auto_hide_when_idle"
         private const val KEY_GESTURES_ENABLED = "gesture_controls_enabled"
         private const val KEY_DRAG_MODE_ENABLED = "drag_to_reposition_enabled"
+        private const val KEY_AMOLED_ANTI_BURN_IN = "amoled_anti_burn_in_enabled"
+        private const val KEY_ROBOT_COMPANION = "robot_companion_enabled"
 
         @Volatile
         private var instance: IslandPreferencesRepository? = null

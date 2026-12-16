@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.dynamicisland.ai.configureAppCheck
 import com.example.dynamicisland.ui.DynamicIslandScreen
 import com.example.dynamicisland.ui.IslandControlViewModel
 import com.example.dynamicisland.util.PermissionHelper
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -115,6 +117,16 @@ class MainActivity : ComponentActivity() {
                     onToggleAutoHideIdle = viewModel::setAutoHideWhenIdle,
                     onToggleGestures = viewModel::setGestureControlsEnabled,
                     onToggleDragMode = viewModel::setDragToRepositionEnabled,
+                    onToggleAmoledAntiBurnIn = viewModel::setAmoledAntiBurnInEnabled,
+                    onToggleRobotCompanion = viewModel::setRobotCompanionEnabled,
+                    onPatRobot = viewModel::patRobot,
+                    onWaveRobot = viewModel::waveAndGreetRobot,
+                    onAskRobot = viewModel::askRobot,
+                    onOpenRobotInOverlay = {
+                        if (!viewModel.openRobotInOverlay()) {
+                            showEnableOverlayHint()
+                        }
+                    },
                     onStartLiveTimer = { seconds, label ->
                         if (!viewModel.startLiveTimer(seconds, label)) {
                             showEnableOverlayHint()
