@@ -112,6 +112,7 @@ import com.example.R
 import com.example.dynamicisland.model.IslandDisplayMode
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.RobotCompanionState
+import com.example.dynamicisland.model.RobotGesture
 import com.example.dynamicisland.model.RobotMood
 import com.example.dynamicisland.view.RobotArmView
 import com.example.dynamicisland.view.RobotFaceView
@@ -605,11 +606,13 @@ private fun PreviewCompactContent(
                             modifier = Modifier.widthIn(max = 68.dp)
                         )
                     }
-                    AndroidView(
-                        factory = { context -> RobotArmView(context) },
-                        update = { view -> view.setGesture(robotState.gesture) },
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (robotState.gesture != RobotGesture.IDLE) {
+                        AndroidView(
+                            factory = { context -> RobotArmView(context) },
+                            update = { view -> view.setGesture(robotState.gesture) },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -1212,11 +1215,13 @@ private fun PreviewExpandedContent(
                             )
                         }
                     }
-                    AndroidView(
-                        factory = { context -> RobotArmView(context) },
-                        update = { view -> view.setGesture(robotState.gesture) },
-                        modifier = Modifier.size(28.dp)
-                    )
+                    if (robotState.gesture != RobotGesture.IDLE) {
+                        AndroidView(
+                            factory = { context -> RobotArmView(context) },
+                            update = { view -> view.setGesture(robotState.gesture) },
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
 
                 Text(
@@ -1284,7 +1289,7 @@ private fun RobotAssistantCard(
 ) {
     var promptText by remember { mutableStateOf("") }
 
-    val moodLabel = when (robotState.mood) {
+    val baseMoodLabel = when (robotState.mood) {
         RobotMood.WATCHING -> "Memantau"
         RobotMood.HAPPY -> "Senang"
         RobotMood.WAVE -> "Menyapa"
@@ -1296,6 +1301,18 @@ private fun RobotAssistantCard(
         RobotMood.SLEEPY -> "Mengantuk"
         RobotMood.ALERT -> "Siaga"
     }
+    val gestureBadge = when (robotState.gesture) {
+        RobotGesture.IDLE -> null
+        RobotGesture.WAVE -> "Melambai 👋"
+        RobotGesture.PEACE -> "Peace ✌️"
+        RobotGesture.HEART_FINGER -> "Finger Heart ♥"
+        RobotGesture.SALUTE -> "Hormat 🫡"
+        RobotGesture.THUMBS_UP -> "Jempol 👍"
+        RobotGesture.CHEER -> "Sorak 🎉"
+        RobotGesture.THINK_CHIN -> "Berpikir 🤔"
+        RobotGesture.POINT_UP -> "Menunjuk 👆"
+    }
+    val moodLabel = if (gestureBadge != null) "$baseMoodLabel • $gestureBadge" else baseMoodLabel
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1410,11 +1427,13 @@ private fun RobotAssistantCard(
                                 modifier = Modifier.widthIn(max = 120.dp)
                             )
                         }
-                        AndroidView(
-                            factory = { context -> RobotArmView(context) },
-                            update = { view -> view.setGesture(robotState.gesture) },
-                            modifier = Modifier.size(34.dp)
-                        )
+                        if (robotState.gesture != RobotGesture.IDLE) {
+                            AndroidView(
+                                factory = { context -> RobotArmView(context) },
+                                update = { view -> view.setGesture(robotState.gesture) },
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
                     }
                 }
             }

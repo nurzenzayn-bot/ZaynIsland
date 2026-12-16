@@ -1,5 +1,6 @@
 package com.example.dynamicisland.ai
 
+import android.content.Context
 import com.example.dynamicisland.data.IslandStateBus
 import com.example.dynamicisland.model.RobotGesture
 import com.example.dynamicisland.model.RobotMood
@@ -15,12 +16,24 @@ import java.util.Calendar
 /**
  * Coordinates the interactive Dynamic Island robot companion ("Nova") across both
  * the floating overlay service and the Compose settings dashboard.
+ * Keeps the robot hand tucked away (IDLE) when passive and shows varied expressive
+ * hand animations strictly during active interactions.
  */
 object RobotCompanionCoordinator {
 
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var appContext: Context? = null
     private var askJob: Job? = null
     private var speechLingerJob: Job? = null
+    private var greetCount = 0
+
+    fun init(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        appContext = appCtx
+        ensureFirebaseAndAppCheck(appCtx)
+    }
 
     fun patRobot() {
         val nextCount = IslandStateBus.robotState.value.petCount + 1
@@ -30,19 +43,26 @@ object RobotCompanionCoordinator {
             "Yeay! Energi robotku penuh 100% buat nemenin kamu!",
             "Halo bos! Ada yang mau ditanyain atau dibantu?"
         )
-        val line = messages[nextCount % messages.size]
-        val shortLine = when (nextCount % 3) {
-            0 -> "Hehe makasih!"
-            1 -> "Siap bos!"
-            else -> "Semangat ya!"
-        }
+        val patGestures = listOf(
+            RobotGesture.HEART_FINGER,
+            RobotGesture.CHEER,
+            RobotGesture.PEACE,
+            RobotGesture.THUMBS_UP
+        )
+        val shortLines = listOf(
+            "Hehe makasih ♥",
+            "Semangat ya!",
+            "Peace bos ✌️",
+            "Mantap 100%!"
+        )
+        val idx = nextCount % messages.size
         IslandStateBus.updateRobotState { current ->
             current.copy(
-                mood = RobotMood.LOVE,
-                gesture = RobotGesture.CHEER,
-                compactSpeech = shortLine,
+                mood = if (idx == 0) RobotMood.LOVE else RobotMood.HAPPY,
+                gesture = patGestures[idx],
+                compactSpeech = shortLines[idx],
                 isSpeaking = true,
-                fullReply = line,
+                fullReply = messages[idx],
                 aiError = null,
                 petCount = nextCount
             )
@@ -51,6 +71,7 @@ object RobotCompanionCoordinator {
     }
 
     fun triggerLocalGreeting() {
+        greetCount++
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val battery = IslandStateBus.batteryState.value
         val greeting = when (hour) {
@@ -59,6 +80,11 @@ object RobotCompanionCoordinator {
             in 15..18 -> "Selamat sore!"
             else -> "Selamat malam!"
         }
+        val greetGestures = listOf(
+            RobotGesture.WAVE,
+            RobotGesture.SALUTE,
+            RobotGesture.PEACE
+        )
         val media = IslandStateBus.activeMedia.value
         val detail = buildString {
             append("$greeting Baterai saat ini ${battery.level}%")
@@ -73,7 +99,7 @@ object RobotCompanionCoordinator {
         IslandStateBus.updateRobotState { current ->
             current.copy(
                 mood = RobotMood.WAVE,
-                gesture = RobotGesture.WAVE,
+                gesture = greetGestures[greetCount % greetGestures.size],
                 compactSpeech = greeting,
                 isSpeaking = true,
                 fullReply = detail,
@@ -88,6 +114,8 @@ object RobotCompanionCoordinator {
         if (clean.isEmpty()) return
         askJob?.cancel()
         speechLingerJob?.cancel()
+
+        appContext?.let { ensureFirebaseAndAppCheck(it) }
 
         IslandStateBus.updateRobotState { current ->
             current.copy(
@@ -104,12 +132,12 @@ object RobotCompanionCoordinator {
         val deviceContext = buildDeviceContextSummary()
         askJob = coordinatorScope.launch {
             try {
-                val result = RobotAssistantAiClient.askRobot(clean, deviceContext)
+                val result = RobotAssistantAiClient.askRobot(appContext, clean, deviceContext)
                 result.onSuccess { ai ->
                     IslandStateBus.updateRobotState { current ->
                         current.copy(
                             mood = ai.mood,
-                            gesture = ai.gesture,
+                            gesture = if (ai.gesture == RobotGesture.IDLE) RobotGesture.POINT_UP else ai.gesture,
                             compactSpeech = ai.compactSpeech,
                             isSpeaking = true,
                             fullReply = ai.reply,
@@ -150,19 +178,15 @@ object RobotCompanionCoordinator {
                         isSpeaking = false,
                         mood = if (current.mood == RobotMood.SPEAKING ||
                             current.mood == RobotMood.LOVE ||
-                            current.mood == RobotMood.WAVE
+                            current.mood == RobotMood.WAVE ||
+                            current.mood == RobotMood.HAPPY
                         ) {
                             RobotMood.WATCHING
                         } else {
                             current.mood
                         },
-                        gesture = if (current.gesture == RobotGesture.CHEER ||
-                            current.gesture == RobotGesture.THINK_CHIN
-                        ) {
-                            RobotGesture.IDLE
-                        } else {
-                            current.gesture
-                        }
+                        // Always tuck hand away after an interaction ends
+                        gesture = RobotGesture.IDLE
                     )
                 }
             }
@@ -173,8 +197,9 @@ object RobotCompanionCoordinator {
         val battery = IslandStateBus.batteryState.value
         val media = IslandStateBus.activeMedia.value
         val timer = IslandStateBus.timerState.value
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val minute = Calendar.getInstance().get(Calendar.MINUTE)
+        val cal = Calendar.getInstance()
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
         return buildString {
             append(String.format("Jam lokal %02d:%02d, ", hour, minute))
             append("baterai ${battery.level}% (${if (battery.isCharging) "mengisi: ${battery.chargeSource}" else "tidak mengisi"}), ")

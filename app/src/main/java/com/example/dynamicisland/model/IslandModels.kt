@@ -53,15 +53,18 @@ enum class RobotMood {
 }
 
 /**
- * Articulated hand gestures rendered on the right-of-camera robot arm.
+ * Articulated hand gestures rendered on the right-of-camera robot arm during interactions.
  */
 enum class RobotGesture {
     IDLE,
     WAVE,
+    PEACE,
+    HEART_FINGER,
     SALUTE,
     THUMBS_UP,
     CHEER,
-    THINK_CHIN
+    THINK_CHIN,
+    POINT_UP
 }
 
 /**
@@ -69,7 +72,7 @@ enum class RobotGesture {
  */
 data class RobotCompanionState(
     val mood: RobotMood = RobotMood.WATCHING,
-    val gesture: RobotGesture = RobotGesture.WAVE,
+    val gesture: RobotGesture = RobotGesture.IDLE,
     val compactSpeech: String = "Halo! Aku siap bantu",
     val isSpeaking: Boolean = false,
     val fullReply: String = "Halo! Aku asisten robotmu di Dynamic Island. Ketuk wajahku atau tanyakan apa saja!",

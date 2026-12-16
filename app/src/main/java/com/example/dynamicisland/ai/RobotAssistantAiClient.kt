@@ -1,5 +1,6 @@
 package com.example.dynamicisland.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.dynamicisland.model.RobotGesture
 import com.example.dynamicisland.model.RobotMood
@@ -61,8 +62,18 @@ object RobotAssistantAiClient {
                 description = "Ekspresi wajah robot yang paling cocok dengan isi jawaban"
             ),
             "gesture" to Schema.enumeration(
-                values = listOf("WAVE", "SALUTE", "THUMBS_UP", "CHEER", "THINK_CHIN", "IDLE"),
-                description = "Animasi gerakan tangan robot di sebelah kanan kamera"
+                values = listOf(
+                    "WAVE",
+                    "PEACE",
+                    "HEART_FINGER",
+                    "SALUTE",
+                    "THUMBS_UP",
+                    "CHEER",
+                    "THINK_CHIN",
+                    "POINT_UP",
+                    "IDLE"
+                ),
+                description = "Animasi gerakan tangan robot yang beragam dan paling sesuai dengan konteks respons"
             ),
             "compactSpeech" to Schema.string(
                 description = "Ucapan sangat singkat maksimal 22 karakter dalam Bahasa Indonesia untuk tampil di pil Dynamic Island"
@@ -76,7 +87,7 @@ object RobotAssistantAiClient {
     private val assistantInstruction: Content = content {
         text(
             "Kamu adalah Nova, asisten robot mini interaktif yang tinggal di Dynamic Island di sekitar kamera depan HP pengguna. " +
-                "Wajahmu ada di kiri kamera dan tanganmu melambai di kanan kamera. " +
+                "Wajahmu ada di kiri kamera dan tanganmu muncul saat berinteraksi di kanan kamera dengan beragam ekspresi gestur (melambai, peace, finger-heart, jempol, sorak, hormat, menunjuk). " +
                 "Berbicaralah dengan gaya ramah, cerdas, ekspresif, dan ringkas dalam Bahasa Indonesia."
         )
     }
@@ -109,12 +120,21 @@ object RobotAssistantAiClient {
     private val conversationHistory = mutableListOf<Content>()
 
     suspend fun askRobot(
+        context: Context?,
         userPrompt: String,
         deviceContextSummary: String
     ): Result<RobotAiResponse> {
         val cleanPrompt = userPrompt.trim()
         if (cleanPrompt.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pertanyaan tidak boleh kosong."))
+        }
+
+        if (context != null && !ensureFirebaseAndAppCheck(context)) {
+            return Result.failure(
+                IllegalStateException(
+                    "Layanan Firebase AI belum terkonfigurasi di build APK ini. Pastikan app/google-services.json tersedia saat kompilasi."
+                )
+            )
         }
 
         val fullPrompt = "Konteks perangkat saat ini: $deviceContextSummary\nPermintaan pengguna: $cleanPrompt"

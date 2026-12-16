@@ -16,20 +16,50 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+@Volatile
+private var isAppCheckProviderInstalled = false
+
+/**
+ * Ensures the default FirebaseApp is initialized for the current process,
+ * even when an Accessibility or Overlay service wakes up before MainActivity.
+ */
+fun ensureFirebaseInitialized(context: Context): Boolean {
+    val appContext = context.applicationContext ?: context
+    return try {
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+            true
+        } else {
+            val initialized = FirebaseApp.initializeApp(appContext)
+            if (initialized == null) {
+                Log.e(
+                    TAG,
+                    "FirebaseApp.initializeApp returned null — ensure app/google-services.json is included in the build."
+                )
+            }
+            initialized != null || FirebaseApp.getApps(appContext).isNotEmpty()
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to initialize FirebaseApp", e)
+        false
+    }
+}
+
 /**
  * Configures Firebase App Check before any Firebase AI Logic operation runs.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
+    val appContext = context.applicationContext ?: context
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        if (!ensureFirebaseInitialized(appContext)) {
+            Log.e(TAG, "Skipping App Check setup because FirebaseApp could not be initialized.")
+            return
         }
 
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
+                val prefs = appContext.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
@@ -41,22 +71,26 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 Log.w(TAG, "No debug token found in Intent extra.")
             }
 
-            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
-            Log.d(TAG, "DebugAppCheckProviderFactory installed.")
-        } else {
-            val resId = context.resources.getIdentifier(
+            if (!isAppCheckProviderInstalled || !debugToken.isNullOrEmpty()) {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+                isAppCheckProviderInstalled = true
+                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+            }
+        } else if (!isAppCheckProviderInstalled) {
+            val resId = appContext.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",
-                context.packageName
+                appContext.packageName
             )
             if (resId != 0) {
-                val siteKey = context.getString(resId)
+                val siteKey = appContext.getString(resId)
                 if (siteKey.isNotBlank()) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
+                    isAppCheckProviderInstalled = true
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
                     Log.e(TAG, "recaptcha_site_key resource string is blank.")
@@ -68,4 +102,16 @@ fun configureAppCheck(context: Context, intent: Intent?) {
     } catch (e: Exception) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
+}
+
+/**
+ * Defensive initializer used by background Overlay / Accessibility services when invoked
+ * before MainActivity has had a chance to run configureAppCheck(this, intent).
+ */
+fun ensureFirebaseAndAppCheck(context: Context): Boolean {
+    val ready = ensureFirebaseInitialized(context)
+    if (ready && !isAppCheckProviderInstalled) {
+        configureAppCheck(context, null)
+    }
+    return ready
 }

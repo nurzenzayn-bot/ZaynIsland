@@ -57,6 +57,10 @@ data class IslandControlUiState(
 
 class IslandControlViewModel(application: Application) : AndroidViewModel(application) {
 
+    init {
+        RobotCompanionCoordinator.init(application)
+    }
+
     private val repository = IslandPreferencesRepository.getInstance(application)
     private val permissionFlow = MutableStateFlow(readPermissions(application))
 

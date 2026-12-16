@@ -42,6 +42,7 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.dynamicisland.ai.RobotCompanionCoordinator
+import com.example.dynamicisland.ai.ensureFirebaseAndAppCheck
 import com.example.dynamicisland.animation.IslandSpringAnimator
 import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
@@ -302,11 +303,14 @@ class DynamicIslandOverlayService : Service() {
     private var antiBurnInLoopJob: Job? = null
     private var robotAmbientJob: Job? = null
     private var idleDimJob: Job? = null
+    private var isIdleDimmed = false
     private var isReceiverRegistered = false
     private var isObservingStarted = false
 
     override fun onCreate() {
         super.onCreate()
+        ensureFirebaseAndAppCheck(this)
+        RobotCompanionCoordinator.init(this)
         appWindowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         geometry = IslandOverlayGeometry(this, appWindowManager)
         audioAccessoryObserver = IslandAudioAccessoryObserver(this)
@@ -372,9 +376,6 @@ class DynamicIslandOverlayService : Service() {
             }
             startAntiBurnInLoop()
             startRobotAmbientLoop()
-            if (preferencesRepository.settings.value.robotCompanionEnabled) {
-                RobotCompanionCoordinator.triggerLocalGreeting()
-            }
             IslandStateBus.setOverlayRunning(true)
         } else {
             requestNotificationListenerRebindIfNeeded()
@@ -1814,9 +1815,11 @@ class DynamicIslandOverlayService : Service() {
         compactLandBottomText.visibility = View.GONE
         compactLandUnreadDot.visibility = View.GONE
 
+        val hasActiveGesture = robot.gesture != RobotGesture.IDLE
+
         compactRobotFace.visibility = View.VISIBLE
         compactRobotFace.setMood(robot.mood, robot.isSpeaking)
-        compactRobotArm.visibility = View.VISIBLE
+        compactRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
         compactRobotArm.setGesture(robot.gesture)
 
         if ((robot.isSpeaking || robot.isAiThinking) && robot.compactSpeech.isNotBlank()) {
@@ -1828,14 +1831,17 @@ class DynamicIslandOverlayService : Service() {
 
         compactLandRobotFace.visibility = View.VISIBLE
         compactLandRobotFace.setMood(robot.mood, robot.isSpeaking)
-        compactLandRobotArm.visibility = View.VISIBLE
+        compactLandRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
         compactLandRobotArm.setGesture(robot.gesture)
     }
 
     private fun bindRobotExpandedViews(robot: RobotCompanionState, battery: IslandBatteryState) {
+        val hasActiveGesture = robot.gesture != RobotGesture.IDLE
         expandedRobotFace.setMood(robot.mood, robot.isSpeaking)
+        expandedRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
         expandedRobotArm.setGesture(robot.gesture)
         vertRobotFace.setMood(robot.mood, robot.isSpeaking)
+        vertRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
         vertRobotArm.setGesture(robot.gesture)
 
         val statusLabel = when {
@@ -1869,16 +1875,17 @@ class DynamicIslandOverlayService : Service() {
             compactLandscapeLayout.visibility = View.GONE
             return
         }
+        val targetAlpha = if (isIdleDimmed) IDLE_OLED_DIM_ALPHA else 1f
         if (geometry.isLandscapeMode()) {
             compactLayout.visibility = View.GONE
             compactLandscapeLayout.visibility = View.VISIBLE
-            compactLandscapeLayout.alpha = 1f
+            compactLandscapeLayout.alpha = targetAlpha
             compactLandscapeLayout.scaleX = 1f
             compactLandscapeLayout.scaleY = 1f
         } else {
             compactLandscapeLayout.visibility = View.GONE
             compactLayout.visibility = View.VISIBLE
-            compactLayout.alpha = 1f
+            compactLayout.alpha = targetAlpha
             compactLayout.scaleX = 1f
             compactLayout.scaleY = 1f
         }
@@ -2310,7 +2317,7 @@ class DynamicIslandOverlayService : Service() {
                         IslandStateBus.updateRobotState {
                             it.copy(
                                 mood = RobotMood.CHARGING,
-                                gesture = RobotGesture.THUMBS_UP
+                                gesture = RobotGesture.IDLE
                             )
                         }
                     }
@@ -2318,7 +2325,7 @@ class DynamicIslandOverlayService : Service() {
                         IslandStateBus.updateRobotState {
                             it.copy(
                                 mood = RobotMood.MUSIC,
-                                gesture = RobotGesture.CHEER
+                                gesture = RobotGesture.IDLE
                             )
                         }
                     }
@@ -2329,18 +2336,6 @@ class DynamicIslandOverlayService : Service() {
                                 gesture = RobotGesture.IDLE
                             )
                         }
-                    }
-                    ambientCycleStep % 3 == 0 -> {
-                        val quickHello = if (hour in 5..11) "Semangat pagi!" else "Aku di sini!"
-                        IslandStateBus.updateRobotState {
-                            it.copy(
-                                mood = RobotMood.WAVE,
-                                gesture = RobotGesture.WAVE,
-                                compactSpeech = quickHello,
-                                isSpeaking = true
-                            )
-                        }
-                        RobotCompanionCoordinator.scheduleCompactSpeechReset(3200L)
                     }
                     else -> {
                         IslandStateBus.updateRobotState {
@@ -2356,7 +2351,7 @@ class DynamicIslandOverlayService : Service() {
     }
 
     private fun scheduleIdleDimIfNeeded() {
-        if (idleDimJob?.isActive == true) return
+        if (idleDimJob?.isActive == true || isIdleDimmed) return
         idleDimJob = serviceScope.launch {
             delay(IDLE_OLED_DIM_DELAY_MS)
             val settings = preferencesRepository.settings.value
@@ -2369,10 +2364,19 @@ class DynamicIslandOverlayService : Service() {
                 !isExpanded &&
                 !isDraggingPosition
             ) {
-                pillContainer.animate()
+                isIdleDimmed = true
+                // Keep #FF000000 capsule 100% opaque so background never turns translucent;
+                // dim only the bright inner glyphs/border to prevent AMOLED burn-in.
+                pillContainer.alpha = 1f
+                compactLayout.animate()
                     .alpha(IDLE_OLED_DIM_ALPHA)
                     .setDuration(750L)
                     .start()
+                compactLandscapeLayout.animate()
+                    .alpha(IDLE_OLED_DIM_ALPHA)
+                    .setDuration(750L)
+                    .start()
+                pillBackground?.setStroke(geometry.dpToPx(1), Color.parseColor("#12FFFFFF"))
             }
         }
     }
@@ -2381,8 +2385,12 @@ class DynamicIslandOverlayService : Service() {
         idleDimJob?.cancel()
         idleDimJob = null
         if (!::pillContainer.isInitialized) return
-        if (pillContainer.alpha < 0.99f) {
-            pillContainer.animate().alpha(1f).setDuration(160L).start()
+        pillContainer.alpha = 1f
+        if (isIdleDimmed || compactLayout.alpha < 0.99f || compactLandscapeLayout.alpha < 0.99f) {
+            isIdleDimmed = false
+            compactLayout.animate().alpha(1f).setDuration(160L).start()
+            compactLandscapeLayout.animate().alpha(1f).setDuration(160L).start()
+            pillBackground?.setStroke(geometry.dpToPx(1), Color.parseColor("#30FFFFFF"))
         }
         if (resetTranslation && (pillContainer.translationX != 0f || pillContainer.translationY != 0f)) {
             pillContainer.animate()
@@ -2680,7 +2688,7 @@ class DynamicIslandOverlayService : Service() {
         private const val BURN_IN_SHIFT_INTERVAL_MS = 45_000L
         private const val ROBOT_AMBIENT_INTERVAL_MS = 24_000L
         private const val IDLE_OLED_DIM_DELAY_MS = 12_000L
-        private const val IDLE_OLED_DIM_ALPHA = 0.84f
+        private const val IDLE_OLED_DIM_ALPHA = 0.72f
 
         private val BURN_IN_SHIFTS_DP = listOf(
             0f to 0f,
