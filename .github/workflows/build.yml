@@ -2,14 +2,16 @@ name: Build Android Debug APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ '**' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ '**' ]
   workflow_dispatch:
 
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -44,9 +46,37 @@ jobs:
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
+      - name: Stage APK for Release & Artifact
+        run: |
+          mkdir -p dist
+          APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "No debug APK found!"
+            exit 1
+          fi
+          cp "$APK_FILE" dist/DynamicIsland-debug.apk
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: dynamic-island-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/DynamicIsland-debug.apk
           if-no-files-found: error
+
+      - name: Publish direct APK to GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest-debug"
+          NOTES="Build otomatis dari branch \`${GITHUB_REF_NAME}\` (commit \`${GITHUB_SHA::7}\`). Unduh **DynamicIsland-debug.apk** langsung tanpa perlu ekstrak ZIP."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/DynamicIsland-debug.apk --clobber
+            gh release edit "$TAG" --title "Dynamic Island Debug APK (Latest)" --notes "$NOTES"
+          else
+            gh release create "$TAG" dist/DynamicIsland-debug.apk \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Dynamic Island Debug APK (Latest)" \
+              --notes "$NOTES"
+          fi

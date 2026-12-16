@@ -116,6 +116,7 @@ fun DynamicIslandScreen(
     onToggleOverlay: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestNotificationListenerPermission: () -> Unit,
+    onRequestAccessibilityPermission: () -> Unit,
     onRequestPostNotificationPermission: () -> Unit,
     onOpenHyperOsAppSettings: () -> Unit,
     onOffsetXChange: (Int) -> Unit,
@@ -125,6 +126,7 @@ fun DynamicIslandScreen(
     onApplyCenterPreset: () -> Unit,
     onApplyLeftPreset: () -> Unit,
     onApplyMiniPreset: () -> Unit,
+    onApplyBelowStatusBarPreset: () -> Unit,
     onResetGeometry: () -> Unit,
     onToggleShowNotifications: (Boolean) -> Unit,
     onToggleShowMedia: (Boolean) -> Unit,
@@ -220,6 +222,7 @@ fun DynamicIslandScreen(
                         isHyperOsDevice = uiState.isHyperOsDevice,
                         onRequestOverlay = onRequestOverlayPermission,
                         onRequestNotificationAccess = onRequestNotificationListenerPermission,
+                        onRequestAccessibility = onRequestAccessibilityPermission,
                         onRequestPostNotifications = onRequestPostNotificationPermission,
                         onOpenHyperOsSettings = onOpenHyperOsAppSettings
                     )
@@ -235,6 +238,7 @@ fun DynamicIslandScreen(
                         onApplyCenterPreset = onApplyCenterPreset,
                         onApplyLeftPreset = onApplyLeftPreset,
                         onApplyMiniPreset = onApplyMiniPreset,
+                        onApplyBelowStatusBarPreset = onApplyBelowStatusBarPreset,
                         onResetGeometry = onResetGeometry
                     )
                 }
@@ -1141,6 +1145,7 @@ private fun PermissionsOnboardingCard(
     isHyperOsDevice: Boolean,
     onRequestOverlay: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
+    onRequestAccessibility: () -> Unit,
     onRequestPostNotifications: () -> Unit,
     onOpenHyperOsSettings: () -> Unit
 ) {
@@ -1178,6 +1183,17 @@ private fun PermissionsOnboardingCard(
                 isGranted = permissions.hasNotificationPermission,
                 buttonTestTag = "btn_grant_notification",
                 onGrantClick = onRequestNotificationAccess
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            PermissionItemRow(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.perm_accessibility_title),
+                description = stringResource(R.string.perm_accessibility_desc),
+                isGranted = permissions.hasAccessibilityPermission,
+                buttonTestTag = "btn_grant_accessibility",
+                onGrantClick = onRequestAccessibility
             )
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1325,6 +1341,7 @@ private fun GeometryStudioCard(
     onApplyCenterPreset: () -> Unit,
     onApplyLeftPreset: () -> Unit,
     onApplyMiniPreset: () -> Unit,
+    onApplyBelowStatusBarPreset: () -> Unit,
     onResetGeometry: () -> Unit
 ) {
     Card(
@@ -1407,6 +1424,18 @@ private fun GeometryStudioCard(
                 ) {
                     Text(
                         text = stringResource(R.string.preset_mini),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                OutlinedButton(
+                    onClick = onApplyBelowStatusBarPreset,
+                    modifier = Modifier.testTag("preset_below_statusbar_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, EmeraldGlow.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGlow)
+                ) {
+                    Text(
+                        text = stringResource(R.string.preset_below_statusbar),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }

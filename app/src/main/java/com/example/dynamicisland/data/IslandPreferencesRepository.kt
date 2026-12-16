@@ -71,6 +71,17 @@ class IslandPreferencesRepository private constructor(context: Context) {
         }
     }
 
+    fun applyBelowStatusBarPreset() {
+        updateSettings { current ->
+            current.copy(
+                offsetXDp = 0,
+                offsetYDp = 42,
+                compactWidthDp = 148,
+                compactHeightDp = 36
+            )
+        }
+    }
+
     private fun readFromPrefs(): IslandSettings {
         return IslandSettings(
             isOverlayEnabled = prefs.getBoolean(KEY_ENABLED, false),

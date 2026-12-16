@@ -23,6 +23,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -58,15 +59,19 @@ import kotlin.math.abs
 
 /**
  * Persistent foreground overlay service that renders the XML-based Dynamic Island capsule
- * above all apps using WindowManager (TYPE_APPLICATION_OVERLAY) with native spring animations,
- * gesture controls (tap, long-press Quick Actions, swipe dismiss/skip, drag reposition),
- * live countdown timer, flashlight torch, volume HUD, and one-tap Quick Replies.
+ * above all apps. Automatically upgrades to TYPE_ACCESSIBILITY_OVERLAY when
+ * DynamicIslandAccessibilityService is enabled so the capsule renders above the system status bar
+ * and receives touches cleanly in the punch-hole area, with safe status-bar clearance fallback
+ * when running in standard TYPE_APPLICATION_OVERLAY mode.
  */
 class DynamicIslandOverlayService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private lateinit var windowManager: WindowManager
+    private lateinit var appWindowManager: WindowManager
+    private var attachedWindowManager: WindowManager? = null
+    private var isUsingAccessibilityLayer = false
+
     private lateinit var preferencesRepository: IslandPreferencesRepository
     private lateinit var interactiveController: IslandInteractiveController
     private val springAnimator = IslandSpringAnimator()
@@ -77,6 +82,7 @@ class DynamicIslandOverlayService : Service() {
     private var pillBackground: GradientDrawable? = null
 
     // Core container views
+    private lateinit var rootTouchCatcher: View
     private lateinit var pillContainer: View
     private lateinit var compactLayout: View
     private lateinit var expandedLayout: View
@@ -161,10 +167,11 @@ class DynamicIslandOverlayService : Service() {
     private var autoDismissChargingJob: Job? = null
     private var longPressJob: Job? = null
     private var isReceiverRegistered = false
+    private var isObservingStarted = false
 
     override fun onCreate() {
         super.onCreate()
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        appWindowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         preferencesRepository = IslandPreferencesRepository.getInstance(this)
         interactiveController = IslandInteractiveController(
             context = this,
@@ -189,7 +196,8 @@ class DynamicIslandOverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        if (!Settings.canDrawOverlays(this)) {
+        val hasAccessibility = DynamicIslandAccessibilityService.activeInstance != null
+        if (!Settings.canDrawOverlays(this) && !hasAccessibility) {
             preferencesRepository.updateSettings { it.copy(isOverlayEnabled = false) }
             stopSelf()
             return START_NOT_STICKY
@@ -200,7 +208,10 @@ class DynamicIslandOverlayService : Service() {
             interactiveController.initialize()
             registerPowerReceiver()
             seedInitialBatteryReading()
-            startObservingState()
+            if (!isObservingStarted) {
+                isObservingStarted = true
+                startObservingState()
+            }
             IslandStateBus.setOverlayRunning(true)
         }
 
@@ -288,12 +299,24 @@ class DynamicIslandOverlayService : Service() {
     }
 
     private fun attachOverlayWindow() {
+        val accessibilityService = DynamicIslandAccessibilityService.activeInstance
+        val useAccessibility = accessibilityService != null
+        val targetWindowManager = accessibilityService?.getOverlayWindowManager() ?: appWindowManager
+        val windowType = if (useAccessibility) {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        }
+
         val inflater = LayoutInflater.from(this)
         val root = inflater.inflate(R.layout.overlay_dynamic_island, null)
         overlayRootView = root
+        attachedWindowManager = targetWindowManager
+        isUsingAccessibilityLayer = useAccessibility
 
         bindViews(root)
         wireInteractions(root)
+        updateTouchCatcherPadding()
 
         val settings = preferencesRepository.settings.value
         val compactW = dpToPx(settings.compactWidthDp)
@@ -311,7 +334,7 @@ class DynamicIslandOverlayService : Service() {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -321,7 +344,7 @@ class DynamicIslandOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = dpToPx(settings.offsetXDp)
-            y = dpToPx(settings.offsetYDp)
+            y = computeEffectiveWindowY(settings, expanded = isExpanded)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -332,22 +355,52 @@ class DynamicIslandOverlayService : Service() {
         }
 
         windowParams = params
-        windowManager.addView(root, params)
+        try {
+            targetWindowManager.addView(root, params)
+        } catch (_: Exception) {
+            // Fallback to TYPE_APPLICATION_OVERLAY if accessibility token wasn't ready yet
+            if (useAccessibility && Settings.canDrawOverlays(this)) {
+                isUsingAccessibilityLayer = false
+                attachedWindowManager = appWindowManager
+                params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                params.y = computeEffectiveWindowY(settings, expanded = isExpanded)
+                appWindowManager.addView(root, params)
+            } else {
+                overlayRootView = null
+                attachedWindowManager = null
+                windowParams = null
+            }
+        }
     }
 
     private fun detachOverlayWindow() {
-        overlayRootView?.let { root ->
-            try {
-                windowManager.removeView(root)
-            } catch (_: Exception) {
-                // Ignore if already detached.
-            }
+        val root = overlayRootView ?: return
+        val wm = attachedWindowManager ?: appWindowManager
+        try {
+            wm.removeView(root)
+        } catch (_: Exception) {
+            // Ignore if already detached.
         }
         overlayRootView = null
+        attachedWindowManager = null
         windowParams = null
     }
 
+    private fun reattachIfLayerChanged(accessibilityConnected: Boolean) {
+        if (overlayRootView == null) return
+        val shouldUseAccessibility = accessibilityConnected &&
+            DynamicIslandAccessibilityService.activeInstance != null
+        if (shouldUseAccessibility != isUsingAccessibilityLayer) {
+            springAnimator.cancelAll()
+            isExpanded = false
+            isQuickActionsOpen = false
+            detachOverlayWindow()
+            attachOverlayWindow()
+        }
+    }
+
     private fun bindViews(root: View) {
+        rootTouchCatcher = root.findViewById(R.id.island_root_touch_catcher)
         pillContainer = root.findViewById(R.id.island_pill_container)
         compactLayout = root.findViewById(R.id.layout_compact)
         expandedLayout = root.findViewById(R.id.layout_expanded)
@@ -417,17 +470,8 @@ class DynamicIslandOverlayService : Service() {
     }
 
     private fun wireInteractions(root: View) {
-        // Tap outside expanded capsule collapses smoothly
-        root.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_OUTSIDE && isExpanded) {
-                collapsePill()
-                true
-            } else {
-                false
-            }
-        }
-
-        setupInteractivePillGestures()
+        // Handle both outside taps (to collapse) and enlarged hit-slop taps around compact pill
+        setupInteractiveTouchHandling(root)
 
         // Notification & Quick Reply actions
         btnNotifCollapse.setOnClickListener { collapsePill() }
@@ -531,14 +575,10 @@ class DynamicIslandOverlayService : Service() {
     }
 
     /**
-     * Handles rich interactive gestures on the Dynamic Island capsule:
-     * - Tap: Expand / Collapse
-     * - Long-Press (450ms): Open Quick Action Hub (Torch, Timer, Volume)
-     * - Swipe Left/Right: Skip media track or dismiss active notification
-     * - Swipe Up (while expanded): Collapse smoothly
-     * - Drag Mode (when enabled in settings): Reposition capsule directly on screen
+     * Attaches gesture detection to BOTH the outer touch-catcher (providing expanded bottom hit-slop
+     * when compact in TYPE_APPLICATION_OVERLAY mode + outside-tap collapse) and the pill container.
      */
-    private fun setupInteractivePillGestures() {
+    private fun setupInteractiveTouchHandling(root: View) {
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val swipeThresholdPx = dpToPx(44).toFloat()
 
@@ -549,11 +589,20 @@ class DynamicIslandOverlayService : Service() {
         var isDraggingPosition = false
         var longPressTriggered = false
 
-        pillContainer.setOnTouchListener { view, event ->
+        val pillGestureListener = View.OnTouchListener { _, event ->
             val settings = preferencesRepository.settings.value
             val params = windowParams
 
             when (event.actionMasked) {
+                MotionEvent.ACTION_OUTSIDE -> {
+                    if (isExpanded) {
+                        collapsePill()
+                        true
+                    } else {
+                        false
+                    }
+                }
+
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
@@ -567,7 +616,7 @@ class DynamicIslandOverlayService : Service() {
                         longPressJob = serviceScope.launch {
                             delay(LONG_PRESS_MS)
                             longPressTriggered = true
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            pillContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             openQuickActionsHub()
                         }
                     }
@@ -595,15 +644,11 @@ class DynamicIslandOverlayService : Service() {
                             )
                             params.x = clampedX
                             params.y = clampedY
-                            try {
-                                overlayRootView?.let { windowManager.updateViewLayout(it, params) }
-                            } catch (_: Exception) {
-                                // Ignore during window detach.
-                            }
+                            updateLayoutSafely()
                         }
                     } else if (settings.gestureControlsEnabled && !longPressTriggered && abs(dx) > touchSlop) {
-                        // Subtle elastic rubber-band horizontal feedback while swiping
-                        view.translationX = (dx * 0.25f).coerceIn(-dpToPx(24).toFloat(), dpToPx(24).toFloat())
+                        pillContainer.translationX =
+                            (dx * 0.25f).coerceIn(-dpToPx(24).toFloat(), dpToPx(24).toFloat())
                     }
                     true
                 }
@@ -613,43 +658,38 @@ class DynamicIslandOverlayService : Service() {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
 
-                    // Spring back horizontal rubber-band offset
-                    if (view.translationX != 0f) {
-                        view.animate().translationX(0f).setDuration(180L).start()
+                    if (pillContainer.translationX != 0f) {
+                        pillContainer.animate().translationX(0f).setDuration(180L).start()
                     }
 
                     if (isDraggingPosition && params != null) {
-                        // Persist dragged X/Y directly into settings
                         preferencesRepository.updateSettings { current ->
                             current.copy(
                                 offsetXDp = pxToDp(params.x),
                                 offsetYDp = pxToDp(params.y)
                             )
                         }
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        return@setOnTouchListener true
+                        pillContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        return@OnTouchListener true
                     }
 
                     if (longPressTriggered || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                        return@setOnTouchListener true
+                        return@OnTouchListener true
                     }
 
-                    // Swipe Up to collapse expanded pill
                     if (settings.gestureControlsEnabled && isExpanded && dy < -swipeThresholdPx && abs(dy) > abs(dx)) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        pillContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         collapsePill()
-                        return@setOnTouchListener true
+                        return@OnTouchListener true
                     }
 
-                    // Horizontal swipe actions (dismiss notification or skip track)
                     if (settings.gestureControlsEnabled && abs(dx) > swipeThresholdPx && abs(dx) > abs(dy)) {
-                        handleHorizontalSwipe(view, swipedRight = dx > 0)
-                        return@setOnTouchListener true
+                        handleHorizontalSwipe(pillContainer, swipedRight = dx > 0)
+                        return@OnTouchListener true
                     }
 
-                    // Simple Tap: toggle expand/collapse
                     if (abs(dx) <= touchSlop && abs(dy) <= touchSlop) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        pillContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         if (!isExpanded) {
                             expandPill()
                         } else if (currentMode == IslandDisplayMode.CHARGING || currentMode == IslandDisplayMode.IDLE) {
@@ -662,6 +702,10 @@ class DynamicIslandOverlayService : Service() {
                 else -> false
             }
         }
+
+        // Attach to both rootTouchCatcher (for outside taps + expanded compact hit-slop) and pillContainer
+        root.setOnTouchListener(pillGestureListener)
+        pillContainer.setOnTouchListener(pillGestureListener)
     }
 
     private fun handleHorizontalSwipe(view: View, swipedRight: Boolean) {
@@ -687,6 +731,13 @@ class DynamicIslandOverlayService : Service() {
     }
 
     private fun startObservingState() {
+        // 0. Upgrade/downgrade window type live when user toggles Accessibility Service
+        serviceScope.launch {
+            IslandStateBus.isAccessibilityServiceConnected.collectLatest { connected ->
+                reattachIfLayerChanged(connected)
+            }
+        }
+
         // 1. Live geometry customization updates
         serviceScope.launch {
             preferencesRepository.settings.collectLatest { settings ->
@@ -787,15 +838,12 @@ class DynamicIslandOverlayService : Service() {
         val shouldBeVisible = !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded)
         overlayRootView?.visibility = if (shouldBeVisible) View.VISIBLE else View.GONE
 
-        // Keep Idle & Quick Actions badges fresh
         val batteryPrefix = if (battery.isCharging) "Mengisi daya" else "Baterai"
         tvIdleBatteryInfo.text = "$batteryPrefix ${battery.level}% • Tekan lama = Aksi Cepat"
         bindQuickActionsViews(battery, snapshot.isTorchOn, snapshot.volumePercent)
 
         when (nextMode) {
-            IslandDisplayMode.QUICK_ACTIONS -> {
-                bindCompactTorchOrIdle(snapshot.isTorchOn)
-            }
+            IslandDisplayMode.QUICK_ACTIONS -> bindCompactTorchOrIdle(snapshot.isTorchOn)
 
             IslandDisplayMode.CHARGING -> {
                 bindChargingViews(battery)
@@ -823,9 +871,7 @@ class DynamicIslandOverlayService : Service() {
                 }
             }
 
-            IslandDisplayMode.TIMER -> {
-                bindTimerViews(timer)
-            }
+            IslandDisplayMode.TIMER -> bindTimerViews(timer)
 
             IslandDisplayMode.MEDIA -> {
                 if (media != null) {
@@ -833,9 +879,7 @@ class DynamicIslandOverlayService : Service() {
                 }
             }
 
-            IslandDisplayMode.IDLE -> {
-                bindCompactTorchOrIdle(snapshot.isTorchOn)
-            }
+            IslandDisplayMode.IDLE -> bindCompactTorchOrIdle(snapshot.isTorchOn)
         }
 
         if (isExpanded) {
@@ -1017,6 +1061,8 @@ class DynamicIslandOverlayService : Service() {
     private fun expandPill() {
         if (overlayRootView == null) return
         isExpanded = true
+        updateTouchCatcherPadding()
+        applyExpandedTopClearance()
         showActiveExpandedPanel(currentMode)
 
         val targetW = computeExpandedWidthPx()
@@ -1040,6 +1086,7 @@ class DynamicIslandOverlayService : Service() {
         if (overlayRootView == null) return
         isExpanded = false
         isQuickActionsOpen = false
+        updateTouchCatcherPadding()
         val settings = preferencesRepository.settings.value
         val targetW = dpToPx(settings.compactWidthDp)
         val targetH = dpToPx(settings.compactHeightDp)
@@ -1067,6 +1114,7 @@ class DynamicIslandOverlayService : Service() {
 
     private fun updateExpandedGeometryForCurrentMode() {
         if (!isExpanded || overlayRootView == null) return
+        applyExpandedTopClearance()
         val targetW = computeExpandedWidthPx()
         val targetH = computeExpandedHeightPx(currentMode)
         springAnimator.animateMorph(
@@ -1085,10 +1133,10 @@ class DynamicIslandOverlayService : Service() {
 
     private fun applyGeometryFromSettings(settings: IslandSettings) {
         val params = windowParams ?: return
-        val root = overlayRootView ?: return
+        if (overlayRootView == null) return
 
         params.x = if (isExpanded) 0 else dpToPx(settings.offsetXDp)
-        params.y = dpToPx(settings.offsetYDp)
+        params.y = computeEffectiveWindowY(settings, expanded = isExpanded)
 
         if (!isExpanded) {
             val compactW = dpToPx(settings.compactWidthDp)
@@ -1100,24 +1148,84 @@ class DynamicIslandOverlayService : Service() {
             pillBackground?.cornerRadius = compactH / 2f
         }
 
-        try {
-            windowManager.updateViewLayout(root, params)
-        } catch (_: Exception) {
-            // Safe guard if detaching.
-        }
+        updateLayoutSafely()
     }
 
     private fun updateWindowPositionSafely() {
         val params = windowParams ?: return
-        val root = overlayRootView ?: return
+        if (overlayRootView == null) return
         val settings = preferencesRepository.settings.value
         params.x = if (isExpanded) 0 else dpToPx(settings.offsetXDp)
-        params.y = dpToPx(settings.offsetYDp)
+        params.y = computeEffectiveWindowY(settings, expanded = isExpanded)
+        updateLayoutSafely()
+    }
+
+    private fun updateLayoutSafely() {
+        val params = windowParams ?: return
+        val root = overlayRootView ?: return
+        val wm = attachedWindowManager ?: appWindowManager
         try {
-            windowManager.updateViewLayout(root, params)
+            wm.updateViewLayout(root, params)
         } catch (_: Exception) {
             // Safe guard if window is detaching.
         }
+    }
+
+    /**
+     * When running in standard TYPE_APPLICATION_OVERLAY (below the system status bar),
+     * expanded cards automatically shift below the status bar height so clock/signal/battery icons
+     * never overlap or block header buttons like Collapse/Aksi Cepat.
+     * When running in TYPE_ACCESSIBILITY_OVERLAY, the expanded card stays anchored at offsetYDp
+     * and cleanly covers the status bar while reserving punch-hole clearance padding at the top.
+     */
+    private fun computeEffectiveWindowY(settings: IslandSettings, expanded: Boolean): Int {
+        val userY = dpToPx(settings.offsetYDp)
+        if (!expanded) return userY
+        if (isUsingAccessibilityLayer) return userY
+        return maxOf(userY, getStatusBarHeightPx() + dpToPx(6))
+    }
+
+    private fun applyExpandedTopClearance() {
+        val sidePad = dpToPx(16)
+        val bottomPad = dpToPx(14)
+        val topPad = dpToPx(14) + computeExtraPunchHoleTopPaddingPx()
+        expandedLayout.setPadding(sidePad, topPad, sidePad, bottomPad)
+    }
+
+    private fun computeExtraPunchHoleTopPaddingPx(): Int {
+        if (!isUsingAccessibilityLayer) return 0
+        val userY = dpToPx(preferencesRepository.settings.value.offsetYDp)
+        val clearanceNeeded = getStatusBarHeightPx() - userY + dpToPx(4)
+        return clearanceNeeded.coerceIn(0, dpToPx(34))
+    }
+
+    private fun updateTouchCatcherPadding() {
+        if (!::rootTouchCatcher.isInitialized) return
+        if (isExpanded) {
+            val pad = dpToPx(4)
+            rootTouchCatcher.setPadding(pad, pad, pad, pad)
+        } else {
+            // Generous invisible touch hit-slop below/around compact pill so tapping right near
+            // the punch-hole edge registers effortlessly even when SystemUI intercepts the top strip
+            val horiz = dpToPx(10)
+            val top = dpToPx(2)
+            val bottom = if (isUsingAccessibilityLayer) dpToPx(8) else dpToPx(18)
+            rootTouchCatcher.setPadding(horiz, top, horiz, bottom)
+        }
+    }
+
+    private fun getStatusBarHeightPx(): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = appWindowManager.currentWindowMetrics
+            val top = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
+            if (top > 0) return top
+        }
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (resId > 0) {
+            val dimenPx = resources.getDimensionPixelSize(resId)
+            if (dimenPx > 0) return dimenPx
+        }
+        return dpToPx(36)
     }
 
     private fun computeExpandedWidthPx(): Int {
@@ -1128,17 +1236,18 @@ class DynamicIslandOverlayService : Service() {
     }
 
     private fun computeExpandedHeightPx(mode: IslandDisplayMode): Int {
-        return when (mode) {
+        val baseDp = when (mode) {
             IslandDisplayMode.NOTIFICATION -> {
                 val hasReplies = IslandStateBus.activeNotification.value?.supportsQuickReply == true
-                dpToPx(if (hasReplies) 186 else 148)
+                if (hasReplies) 186 else 148
             }
-            IslandDisplayMode.MEDIA -> dpToPx(150)
-            IslandDisplayMode.CHARGING -> dpToPx(104)
-            IslandDisplayMode.TIMER -> dpToPx(152)
-            IslandDisplayMode.QUICK_ACTIONS -> dpToPx(162)
-            IslandDisplayMode.IDLE -> dpToPx(88)
+            IslandDisplayMode.MEDIA -> 150
+            IslandDisplayMode.CHARGING -> 104
+            IslandDisplayMode.TIMER -> 152
+            IslandDisplayMode.QUICK_ACTIONS -> 162
+            IslandDisplayMode.IDLE -> 88
         }
+        return dpToPx(baseDp) + computeExtraPunchHoleTopPaddingPx()
     }
 
     private fun scheduleNotificationAutoCollapse(notificationKey: String) {

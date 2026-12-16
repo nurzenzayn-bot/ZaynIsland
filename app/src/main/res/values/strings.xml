@@ -116,4 +116,11 @@
     <string name="feature_drag_mode_desc">Geser posisi kapsul langsung dengan jari di layar lalu simpan otomatis</string>
     <string name="test_btn_quick_actions">Buka Aksi Cepat</string>
     <string name="test_btn_timer_1m">Mulai Timer 1m</string>
+
+    <!-- Accessibility Above-Status-Bar Overlay -->
+    <string name="accessibility_service_label">Dynamic Island (Di Atas Status Bar)</string>
+    <string name="accessibility_service_desc">Digunakan khusus agar kapsul Dynamic Island tampil di atas ikon jam/sinyal status bar dan tetap mudah disentuh di area punch-hole. Tidak membaca isi layar Anda.</string>
+    <string name="perm_accessibility_title">Tampil di Atas Status Bar (Disarankan)</string>
+    <string name="perm_accessibility_desc">Mengatasi kapsul tertutup jam/sinyal &amp; sulit disentuh saat kecil pada Android 12–15 &amp; HyperOS</string>
+    <string name="preset_below_statusbar">Bawah Status Bar</string>
 </resources>

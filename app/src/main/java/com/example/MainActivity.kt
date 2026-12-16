@@ -89,6 +89,9 @@ class MainActivity : ComponentActivity() {
                     onRequestNotificationListenerPermission = {
                         startActivity(PermissionHelper.createNotificationListenerIntent())
                     },
+                    onRequestAccessibilityPermission = {
+                        startActivity(PermissionHelper.createAccessibilitySettingsIntent())
+                    },
                     onRequestPostNotificationPermission = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
                     onApplyCenterPreset = viewModel::applyCenterPreset,
                     onApplyLeftPreset = viewModel::applyLeftPreset,
                     onApplyMiniPreset = viewModel::applyMiniPreset,
+                    onApplyBelowStatusBarPreset = viewModel::applyBelowStatusBarPreset,
                     onResetGeometry = viewModel::resetGeometry,
                     onToggleShowNotifications = viewModel::setShowNotifications,
                     onToggleShowMedia = viewModel::setShowMediaControls,

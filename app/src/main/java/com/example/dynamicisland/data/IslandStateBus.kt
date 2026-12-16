@@ -25,6 +25,9 @@ object IslandStateBus {
     private val _isNotificationListenerBound = MutableStateFlow(false)
     val isNotificationListenerBound: StateFlow<Boolean> = _isNotificationListenerBound.asStateFlow()
 
+    private val _isAccessibilityServiceConnected = MutableStateFlow(false)
+    val isAccessibilityServiceConnected: StateFlow<Boolean> = _isAccessibilityServiceConnected.asStateFlow()
+
     private val _activeNotification = MutableStateFlow<IslandNotification?>(null)
     val activeNotification: StateFlow<IslandNotification?> = _activeNotification.asStateFlow()
 
@@ -58,6 +61,10 @@ object IslandStateBus {
 
     fun setNotificationListenerBound(bound: Boolean) {
         _isNotificationListenerBound.value = bound
+    }
+
+    fun setAccessibilityServiceConnected(connected: Boolean) {
+        _isAccessibilityServiceConnected.value = connected
     }
 
     fun postNotification(notification: IslandNotification) {

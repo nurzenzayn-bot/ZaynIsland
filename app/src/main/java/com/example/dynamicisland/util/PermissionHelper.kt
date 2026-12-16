@@ -8,8 +8,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.TextUtils
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.example.dynamicisland.service.DynamicIslandAccessibilityService
 import com.example.dynamicisland.service.IslandNotificationListenerService
 
 /**
@@ -40,6 +42,36 @@ object PermissionHelper {
         }
     }
 
+    fun hasAccessibilityOverlayPermission(context: Context): Boolean {
+        if (DynamicIslandAccessibilityService.activeInstance != null) {
+            return true
+        }
+        val enabled = Settings.Secure.getInt(
+            context.contentResolver,
+            Settings.Secure.ACCESSIBILITY_ENABLED,
+            0
+        ) == 1
+        if (!enabled) return false
+
+        val expectedComponent = ComponentName(
+            context,
+            DynamicIslandAccessibilityService::class.java
+        ).flattenToString()
+        val services = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(services)
+        while (splitter.hasNext()) {
+            val component = splitter.next()
+            if (component.equals(expectedComponent, ignoreCase = true)) {
+                return true
+            }
+        }
+        return false
+    }
+
     fun hasPostNotificationsPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -60,6 +92,11 @@ object PermissionHelper {
 
     fun createNotificationListenerIntent(): Intent {
         return Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    fun createAccessibilitySettingsIntent(): Intent {
+        return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 

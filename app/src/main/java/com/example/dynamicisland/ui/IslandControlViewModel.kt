@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 data class PermissionSnapshot(
     val hasOverlayPermission: Boolean = false,
     val hasNotificationPermission: Boolean = false,
+    val hasAccessibilityPermission: Boolean = false,
     val hasPostNotificationsPermission: Boolean = true
 )
 
@@ -100,13 +101,14 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         val context = getApplication<Application>()
         val latest = readPermissions(context)
         permissionFlow.value = latest
+        val canRenderOverlay = latest.hasOverlayPermission || latest.hasAccessibilityPermission
 
         if (repository.settings.value.isOverlayEnabled &&
-            latest.hasOverlayPermission &&
+            canRenderOverlay &&
             !IslandStateBus.isOverlayRunning.value
         ) {
             DynamicIslandOverlayService.start(context)
-        } else if (!latest.hasOverlayPermission && IslandStateBus.isOverlayRunning.value) {
+        } else if (!canRenderOverlay && IslandStateBus.isOverlayRunning.value) {
             DynamicIslandOverlayService.stop(context)
         }
     }
@@ -115,7 +117,9 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         val context = getApplication<Application>()
         refreshPermissions()
 
-        if (enabled && !PermissionHelper.hasOverlayPermission(context)) {
+        val canRenderOverlay = PermissionHelper.hasOverlayPermission(context) ||
+            PermissionHelper.hasAccessibilityOverlayPermission(context)
+        if (enabled && !canRenderOverlay) {
             repository.updateSettings { it.copy(isOverlayEnabled = false) }
             return false
         }
@@ -148,6 +152,7 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
     fun applyCenterPreset() = repository.applyCenterPunchHolePreset()
     fun applyLeftPreset() = repository.applyLeftPunchHolePreset()
     fun applyMiniPreset() = repository.applyCompactMiniPreset()
+    fun applyBelowStatusBarPreset() = repository.applyBelowStatusBarPreset()
     fun resetGeometry() = repository.resetGeometry()
 
     fun setShowNotifications(enabled: Boolean) {
@@ -270,6 +275,7 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         return PermissionSnapshot(
             hasOverlayPermission = PermissionHelper.hasOverlayPermission(context),
             hasNotificationPermission = PermissionHelper.hasNotificationListenerPermission(context),
+            hasAccessibilityPermission = PermissionHelper.hasAccessibilityOverlayPermission(context),
             hasPostNotificationsPermission = PermissionHelper.hasPostNotificationsPermission(context)
         )
     }
