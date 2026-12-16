@@ -1,0 +1,138 @@
+package com.example.dynamicisland.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.dynamicisland.model.IslandSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Lightweight, synchronous SharedPreferences repository with reactive StateFlow synchronization
+ * shared across MainActivity and DynamicIslandOverlayService.
+ */
+class IslandPreferencesRepository private constructor(context: Context) {
+
+    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    private val _settings = MutableStateFlow(readFromPrefs())
+    val settings: StateFlow<IslandSettings> = _settings.asStateFlow()
+
+    fun updateSettings(transform: (IslandSettings) -> IslandSettings) {
+        val updated = transform(_settings.value).sanitized()
+        _settings.value = updated
+        writeToPrefs(updated)
+    }
+
+    fun resetGeometry() {
+        updateSettings { current ->
+            current.copy(
+                offsetXDp = 0,
+                offsetYDp = 8,
+                compactWidthDp = 136,
+                compactHeightDp = 36
+            )
+        }
+    }
+
+    fun applyCenterPunchHolePreset() {
+        updateSettings { current ->
+            current.copy(
+                offsetXDp = 0,
+                offsetYDp = 8,
+                compactWidthDp = 136,
+                compactHeightDp = 36
+            )
+        }
+    }
+
+    fun applyLeftPunchHolePreset() {
+        updateSettings { current ->
+            current.copy(
+                offsetXDp = -112,
+                offsetYDp = 8,
+                compactWidthDp = 128,
+                compactHeightDp = 34
+            )
+        }
+    }
+
+    fun applyCompactMiniPreset() {
+        updateSettings { current ->
+            current.copy(
+                offsetXDp = 0,
+                offsetYDp = 6,
+                compactWidthDp = 112,
+                compactHeightDp = 30
+            )
+        }
+    }
+
+    private fun readFromPrefs(): IslandSettings {
+        return IslandSettings(
+            isOverlayEnabled = prefs.getBoolean(KEY_ENABLED, false),
+            offsetXDp = prefs.getInt(KEY_OFFSET_X, 0),
+            offsetYDp = prefs.getInt(KEY_OFFSET_Y, 8),
+            compactWidthDp = prefs.getInt(KEY_WIDTH, 136),
+            compactHeightDp = prefs.getInt(KEY_HEIGHT, 36),
+            showNotifications = prefs.getBoolean(KEY_SHOW_NOTIFICATIONS, true),
+            showMediaControls = prefs.getBoolean(KEY_SHOW_MEDIA, true),
+            showChargingIndicator = prefs.getBoolean(KEY_SHOW_CHARGING, true),
+            autoHideWhenIdle = prefs.getBoolean(KEY_AUTO_HIDE_IDLE, false),
+            gestureControlsEnabled = prefs.getBoolean(KEY_GESTURES_ENABLED, true),
+            dragToRepositionEnabled = prefs.getBoolean(KEY_DRAG_MODE_ENABLED, false)
+        ).sanitized()
+    }
+
+    private fun writeToPrefs(settings: IslandSettings) {
+        prefs.edit()
+            .putBoolean(KEY_ENABLED, settings.isOverlayEnabled)
+            .putInt(KEY_OFFSET_X, settings.offsetXDp)
+            .putInt(KEY_OFFSET_Y, settings.offsetYDp)
+            .putInt(KEY_WIDTH, settings.compactWidthDp)
+            .putInt(KEY_HEIGHT, settings.compactHeightDp)
+            .putBoolean(KEY_SHOW_NOTIFICATIONS, settings.showNotifications)
+            .putBoolean(KEY_SHOW_MEDIA, settings.showMediaControls)
+            .putBoolean(KEY_SHOW_CHARGING, settings.showChargingIndicator)
+            .putBoolean(KEY_AUTO_HIDE_IDLE, settings.autoHideWhenIdle)
+            .putBoolean(KEY_GESTURES_ENABLED, settings.gestureControlsEnabled)
+            .putBoolean(KEY_DRAG_MODE_ENABLED, settings.dragToRepositionEnabled)
+            .apply()
+    }
+
+    private fun IslandSettings.sanitized(): IslandSettings = copy(
+        offsetXDp = offsetXDp.coerceIn(IslandSettings.MIN_OFFSET_X, IslandSettings.MAX_OFFSET_X),
+        offsetYDp = offsetYDp.coerceIn(IslandSettings.MIN_OFFSET_Y, IslandSettings.MAX_OFFSET_Y),
+        compactWidthDp = compactWidthDp.coerceIn(IslandSettings.MIN_WIDTH_DP, IslandSettings.MAX_WIDTH_DP),
+        compactHeightDp = compactHeightDp.coerceIn(IslandSettings.MIN_HEIGHT_DP, IslandSettings.MAX_HEIGHT_DP)
+    )
+
+    companion object {
+        private const val PREFS_NAME = "dynamic_island_prefs"
+        private const val KEY_ENABLED = "is_overlay_enabled"
+        private const val KEY_OFFSET_X = "offset_x_dp"
+        private const val KEY_OFFSET_Y = "offset_y_dp"
+        private const val KEY_WIDTH = "compact_width_dp"
+        private const val KEY_HEIGHT = "compact_height_dp"
+        private const val KEY_SHOW_NOTIFICATIONS = "show_notifications"
+        private const val KEY_SHOW_MEDIA = "show_media_controls"
+        private const val KEY_SHOW_CHARGING = "show_charging_indicator"
+        private const val KEY_AUTO_HIDE_IDLE = "auto_hide_when_idle"
+        private const val KEY_GESTURES_ENABLED = "gesture_controls_enabled"
+        private const val KEY_DRAG_MODE_ENABLED = "drag_to_reposition_enabled"
+
+        @Volatile
+        private var instance: IslandPreferencesRepository? = null
+
+        fun getInstance(context: Context): IslandPreferencesRepository {
+            return instance ?: synchronized(this) {
+                instance ?: IslandPreferencesRepository(context.applicationContext).also {
+                    instance = it
+                }
+            }
+        }
+    }
+}

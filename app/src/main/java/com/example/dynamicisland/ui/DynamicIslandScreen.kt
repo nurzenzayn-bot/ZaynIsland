@@ -1,0 +1,1788 @@
+package com.example.dynamicisland.ui
+
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.dynamicisland.model.IslandDisplayMode
+import com.example.dynamicisland.model.IslandSettings
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldGlow
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.ObsidianBackground
+import com.example.ui.theme.ObsidianOutline
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianSurfaceVariant
+import com.example.ui.theme.PureBlackPill
+import kotlin.math.roundToInt
+
+@Composable
+fun DynamicIslandScreen(
+    uiState: IslandControlUiState,
+    snackbarHostState: SnackbarHostState,
+    onToggleOverlay: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    onRequestNotificationListenerPermission: () -> Unit,
+    onRequestPostNotificationPermission: () -> Unit,
+    onOpenHyperOsAppSettings: () -> Unit,
+    onOffsetXChange: (Int) -> Unit,
+    onOffsetYChange: (Int) -> Unit,
+    onWidthChange: (Int) -> Unit,
+    onHeightChange: (Int) -> Unit,
+    onApplyCenterPreset: () -> Unit,
+    onApplyLeftPreset: () -> Unit,
+    onApplyMiniPreset: () -> Unit,
+    onResetGeometry: () -> Unit,
+    onToggleShowNotifications: (Boolean) -> Unit,
+    onToggleShowMedia: (Boolean) -> Unit,
+    onToggleShowCharging: (Boolean) -> Unit,
+    onToggleAutoHideIdle: (Boolean) -> Unit,
+    onToggleGestures: (Boolean) -> Unit,
+    onToggleDragMode: (Boolean) -> Unit,
+    onStartLiveTimer: (Int, String) -> Unit,
+    onToggleLiveTimerPause: () -> Unit,
+    onAddLiveTimerMinute: () -> Unit,
+    onStopLiveTimer: () -> Unit,
+    onToggleTorch: () -> Unit,
+    onOpenQuickActions: () -> Unit,
+    onSendTestNotification: () -> Unit,
+    onSimulateCharging: () -> Unit,
+    onToggleLiveExpand: () -> Unit
+) {
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBackground),
+        containerColor = ObsidianBackground,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF0A1426),
+                            ObsidianBackground,
+                            Color(0xFF050810)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 28.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "header") {
+                    HeaderSection(isRunning = uiState.isOverlayRunning)
+                }
+
+                item(key = "preview_stage") {
+                    InteractiveIslandPreviewCard(
+                        settings = uiState.settings,
+                        batteryLevel = uiState.batteryState.level
+                    )
+                }
+
+                item(key = "master_toggle") {
+                    MasterToggleCard(
+                        isEnabled = uiState.isOverlayRunning,
+                        hasOverlayPermission = uiState.permissions.hasOverlayPermission,
+                        onToggle = onToggleOverlay
+                    )
+                }
+
+                item(key = "live_hub") {
+                    LiveActivityHubCard(
+                        isOverlayRunning = uiState.isOverlayRunning,
+                        timerState = uiState.timerState,
+                        isTorchOn = uiState.isTorchOn,
+                        onStartTimer = onStartLiveTimer,
+                        onToggleTimerPause = onToggleLiveTimerPause,
+                        onAddTimerMinute = onAddLiveTimerMinute,
+                        onStopTimer = onStopLiveTimer,
+                        onToggleTorch = onToggleTorch,
+                        onOpenQuickActions = onOpenQuickActions
+                    )
+                }
+
+                item(key = "permissions") {
+                    PermissionsOnboardingCard(
+                        permissions = uiState.permissions,
+                        isHyperOsDevice = uiState.isHyperOsDevice,
+                        onRequestOverlay = onRequestOverlayPermission,
+                        onRequestNotificationAccess = onRequestNotificationListenerPermission,
+                        onRequestPostNotifications = onRequestPostNotificationPermission,
+                        onOpenHyperOsSettings = onOpenHyperOsAppSettings
+                    )
+                }
+
+                item(key = "geometry_studio") {
+                    GeometryStudioCard(
+                        settings = uiState.settings,
+                        onOffsetXChange = onOffsetXChange,
+                        onOffsetYChange = onOffsetYChange,
+                        onWidthChange = onWidthChange,
+                        onHeightChange = onHeightChange,
+                        onApplyCenterPreset = onApplyCenterPreset,
+                        onApplyLeftPreset = onApplyLeftPreset,
+                        onApplyMiniPreset = onApplyMiniPreset,
+                        onResetGeometry = onResetGeometry
+                    )
+                }
+
+                item(key = "features") {
+                    FeatureTogglesCard(
+                        settings = uiState.settings,
+                        onToggleShowNotifications = onToggleShowNotifications,
+                        onToggleShowMedia = onToggleShowMedia,
+                        onToggleShowCharging = onToggleShowCharging,
+                        onToggleAutoHideIdle = onToggleAutoHideIdle,
+                        onToggleGestures = onToggleGestures,
+                        onToggleDragMode = onToggleDragMode
+                    )
+                }
+
+                item(key = "live_tester") {
+                    LiveTesterCard(
+                        isOverlayRunning = uiState.isOverlayRunning,
+                        onSendTestNotification = onSendTestNotification,
+                        onSimulateCharging = onSimulateCharging,
+                        onOpenQuickActions = onOpenQuickActions,
+                        onStartQuickTimer = { onStartLiveTimer(60, "Timer 1 Menit") },
+                        onToggleLiveExpand = onToggleLiveExpand
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderSection(isRunning: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.header_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.header_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Surface(
+            color = if (isRunning) EmeraldGlow.copy(alpha = 0.16f) else ObsidianSurfaceVariant,
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isRunning) EmeraldGlow.copy(alpha = 0.6f) else ObsidianOutline
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (isRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Text(
+                    text = if (isRunning) "LIVE" else "STANDBY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InteractiveIslandPreviewCard(
+    settings: IslandSettings,
+    batteryLevel: Int
+) {
+    var previewMode by remember { mutableStateOf(IslandDisplayMode.MEDIA) }
+    var isPreviewExpanded by remember { mutableStateOf(false) }
+    var previewPlaying by remember { mutableStateOf(true) }
+    var previewTorchOn by remember { mutableStateOf(false) }
+    var previewVolume by remember { mutableIntStateOf(65) }
+    var previewReplyStatus by remember { mutableStateOf<String?>(null) }
+
+    val targetWidth by animateDpAsState(
+        targetValue = if (isPreviewExpanded) 296.dp else settings.compactWidthDp.dp.coerceIn(104.dp, 220.dp),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "previewWidth"
+    )
+
+    val targetHeight by animateDpAsState(
+        targetValue = if (isPreviewExpanded) {
+            when (previewMode) {
+                IslandDisplayMode.CHARGING -> 88.dp
+                IslandDisplayMode.IDLE -> 72.dp
+                IslandDisplayMode.NOTIFICATION -> 132.dp
+                IslandDisplayMode.QUICK_ACTIONS -> 124.dp
+                else -> 114.dp
+            }
+        } else {
+            settings.compactHeightDp.dp.coerceIn(28.dp, 52.dp)
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "previewHeight"
+    )
+
+    val targetCorner by animateDpAsState(
+        targetValue = if (isPreviewExpanded) 24.dp else (settings.compactHeightDp / 2).dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "previewCorner"
+    )
+
+    val scaledOffsetX = if (isPreviewExpanded) 0.dp else (settings.offsetXDp * 0.35f).dp
+    val scaledOffsetY = (settings.offsetYDp * 0.45f).dp.coerceIn(2.dp, 24.dp)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
+        border = BorderStroke(1.dp, ObsidianOutline)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(174.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF0E223D),
+                                Color(0xFF10192D),
+                                Color(0xFF0A2A27)
+                            )
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                    .clickable {
+                        if (isPreviewExpanded) isPreviewExpanded = false
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "09:41",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                    Text(
+                        text = "5G  $batteryLevel%",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(x = scaledOffsetX, y = scaledOffsetY)
+                        .size(width = targetWidth, height = targetHeight)
+                        .clip(RoundedCornerShape(targetCorner))
+                        .background(PureBlackPill)
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(targetCorner)
+                        )
+                        .testTag("preview_island_pill")
+                        .clickable { isPreviewExpanded = !isPreviewExpanded }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = Pair(isPreviewExpanded, previewMode),
+                        label = "previewContent"
+                    ) { (expanded, mode) ->
+                        if (!expanded) {
+                            PreviewCompactContent(mode = mode, batteryLevel = batteryLevel)
+                        } else {
+                            PreviewExpandedContent(
+                                mode = mode,
+                                batteryLevel = batteryLevel,
+                                isPlaying = previewPlaying,
+                                isTorchOn = previewTorchOn,
+                                volumePercent = previewVolume,
+                                replyStatus = previewReplyStatus,
+                                onTogglePlay = { previewPlaying = !previewPlaying },
+                                onToggleTorch = { previewTorchOn = !previewTorchOn },
+                                onAdjustVolume = { delta ->
+                                    previewVolume = (previewVolume + delta).coerceIn(0, 100)
+                                },
+                                onQuickReply = { text -> previewReplyStatus = "Terkirim: $text" },
+                                onCollapse = { isPreviewExpanded = false }
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = if (isPreviewExpanded) {
+                        "Ketuk di luar kapsul untuk mengecilkan"
+                    } else {
+                        "Ketuk kapsul hitam untuk simulasi interaktif"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp)
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val modes = listOf(
+                    IslandDisplayMode.MEDIA to "Musik",
+                    IslandDisplayMode.NOTIFICATION to "Notif + Balas",
+                    IslandDisplayMode.TIMER to "Timer",
+                    IslandDisplayMode.QUICK_ACTIONS to "Aksi Cepat",
+                    IslandDisplayMode.CHARGING to "Charger"
+                )
+                modes.forEach { (mode, label) ->
+                    FilterChip(
+                        selected = previewMode == mode,
+                        onClick = {
+                            previewMode = mode
+                            previewReplyStatus = null
+                        },
+                        label = { Text(text = label, style = MaterialTheme.typography.labelLarge) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
+                            selectedLabelColor = ElectricCyan,
+                            containerColor = ObsidianSurfaceVariant
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = previewMode == mode,
+                            borderColor = ObsidianOutline,
+                            selectedBorderColor = ElectricCyan.copy(alpha = 0.7f)
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewCompactContent(mode: IslandDisplayMode, batteryLevel: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        when (mode) {
+            IslandDisplayMode.MEDIA -> {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF141414))
+                )
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = EmeraldGlow,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            IslandDisplayMode.NOTIFICATION -> {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF141414))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(ElectricCyan)
+                )
+            }
+
+            IslandDisplayMode.TIMER -> {
+                Icon(
+                    imageVector = Icons.Rounded.Timer,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "04:58",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ElectricCyan
+                )
+            }
+
+            IslandDisplayMode.QUICK_ACTIONS -> {
+                Icon(
+                    imageVector = Icons.Rounded.FlashlightOn,
+                    contentDescription = null,
+                    tint = AmberWarning,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "HUB",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AmberWarning
+                )
+            }
+
+            IslandDisplayMode.CHARGING -> {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    tint = EmeraldGlow,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "$batteryLevel%",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldGlow
+                )
+            }
+
+            IslandDisplayMode.IDLE -> {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF161616))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewExpandedContent(
+    mode: IslandDisplayMode,
+    batteryLevel: Int,
+    isPlaying: Boolean,
+    isTorchOn: Boolean,
+    volumePercent: Int,
+    replyStatus: String?,
+    onTogglePlay: () -> Unit,
+    onToggleTorch: () -> Unit,
+    onAdjustVolume: (Int) -> Unit,
+    onQuickReply: (String) -> Unit,
+    onCollapse: () -> Unit
+) {
+    when (mode) {
+        IslandDisplayMode.MEDIA -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ElectricCyan.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Midnight Echo",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Spotify • MediaSession",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.65f),
+                            maxLines = 1
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = EmeraldGlow,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = stringResource(R.string.island_cd_prev),
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(20.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(ElectricCyan)
+                            .clickable { onTogglePlay() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.island_cd_play_pause),
+                            tint = Color(0xFF04101A),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(20.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.island_cd_next),
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        }
+
+        IslandDisplayMode.NOTIFICATION -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(EmeraldGlow.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = EmeraldGlow,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "WhatsApp • Raka",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = replyStatus ?: "Jadi ketemu jam 4 sore ini?",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (replyStatus != null) EmeraldGlow else Color.White.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Oke 👍", "Sebentar", "Siap!").forEach { reply ->
+                        Surface(
+                            color = ElectricCyan.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(26.dp)
+                                .clickable { onQuickReply(reply) }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = reply,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ElectricCyan
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = ElectricCyan,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(26.dp)
+                            .clickable { onCollapse() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Buka",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF04101A),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Surface(
+                        color = Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(26.dp)
+                            .clickable { onCollapse() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Tutup",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        IslandDisplayMode.TIMER -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Pomodoro Fokus",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Aktivitas Langsung",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "04:58",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ElectricCyan
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .clickable { }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("+1 Mnt", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
+                    }
+                    Surface(
+                        color = ElectricCyan,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .clickable { onCollapse() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Jeda",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF04101A),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        IslandDisplayMode.QUICK_ACTIONS -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Aksi Cepat (Tekan Lama)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "$batteryLevel%",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = EmeraldGlow
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = if (isTorchOn) AmberWarning else Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clickable { onToggleTorch() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (isTorchOn) "Senter ON" else "Senter",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isTorchOn) Color(0xFF1A1200) else Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Surface(
+                        color = Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clickable { onCollapse() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Timer 5m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricCyan
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Surface(
+                        color = Color.White.copy(alpha = 0.18f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clickable { onAdjustVolume(-10) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("-", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        text = "Vol $volumePercent%",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = ElectricCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = Color.White.copy(alpha = 0.18f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clickable { onAdjustVolume(10) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("+", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        IslandDisplayMode.CHARGING -> {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        tint = EmeraldGlow,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "Mengisi Daya",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Pengisian Cepat",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+                Text(
+                    text = "$batteryLevel%",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldGlow
+                )
+            }
+        }
+
+        IslandDisplayMode.IDLE -> {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Dynamic Island",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Baterai $batteryLevel% • Siap siaga",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.65f)
+                    )
+                }
+                Text(
+                    text = "OK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan,
+                    modifier = Modifier.clickable { onCollapse() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MasterToggleCard(
+    isEnabled: Boolean,
+    hasOverlayPermission: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    val borderColor = if (isEnabled) ElectricCyan.copy(alpha = 0.6f) else ObsidianOutline
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isEnabled) Color(0xFF0E2034) else ObsidianSurface
+        ),
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggle(!isEnabled) }
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (isEnabled) ElectricCyan.copy(alpha = 0.2f) else ObsidianSurfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Layers,
+                    contentDescription = null,
+                    tint = if (isEnabled) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.master_toggle_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (isEnabled) {
+                        stringResource(R.string.master_toggle_active)
+                    } else if (!hasOverlayPermission) {
+                        stringResource(R.string.master_toggle_inactive)
+                    } else {
+                        "Izin siap — geser untuk menampilkan kapsul melayang"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Switch(
+                checked = isEnabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.testTag("master_overlay_switch"),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF04101A),
+                    checkedTrackColor = ElectricCyan,
+                    uncheckedTrackColor = ObsidianSurfaceVariant
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionsOnboardingCard(
+    permissions: PermissionSnapshot,
+    isHyperOsDevice: Boolean,
+    onRequestOverlay: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onRequestPostNotifications: () -> Unit,
+    onOpenHyperOsSettings: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
+        border = BorderStroke(1.dp, ObsidianOutline)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.section_permissions),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            PermissionItemRow(
+                icon = Icons.Rounded.Layers,
+                title = stringResource(R.string.perm_overlay_title),
+                description = stringResource(R.string.perm_overlay_desc),
+                isGranted = permissions.hasOverlayPermission,
+                buttonTestTag = "btn_grant_overlay",
+                onGrantClick = onRequestOverlay
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            PermissionItemRow(
+                icon = Icons.Rounded.NotificationsActive,
+                title = stringResource(R.string.perm_notification_title),
+                description = stringResource(R.string.perm_notification_desc),
+                isGranted = permissions.hasNotificationPermission,
+                buttonTestTag = "btn_grant_notification",
+                onGrantClick = onRequestNotificationAccess
+            )
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+                PermissionItemRow(
+                    icon = Icons.Rounded.PhoneAndroid,
+                    title = stringResource(R.string.perm_post_notif_title),
+                    description = stringResource(R.string.perm_post_notif_desc),
+                    isGranted = permissions.hasPostNotificationsPermission,
+                    buttonTestTag = "btn_grant_post_notif",
+                    onGrantClick = onRequestPostNotifications
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = AmberWarning.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhoneAndroid,
+                            contentDescription = null,
+                            tint = AmberWarning,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (isHyperOsDevice) {
+                                "${stringResource(R.string.hyperos_card_title)} (Terdeteksi)"
+                            } else {
+                                stringResource(R.string.hyperos_card_title)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AmberWarning
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.hyperos_card_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onOpenHyperOsSettings,
+                        modifier = Modifier.testTag("btn_open_hyperos_settings"),
+                        border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AmberWarning)
+                    ) {
+                        Text(text = stringResource(R.string.hyperos_open_settings))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionItemRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    buttonTestTag: String,
+    onGrantClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (isGranted) EmeraldGlow.copy(alpha = 0.16f) else ObsidianSurfaceVariant
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isGranted) Icons.Rounded.CheckCircle else icon,
+                contentDescription = null,
+                tint = if (isGranted) EmeraldGlow else ElectricCyan,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        if (isGranted) {
+            Surface(
+                color = EmeraldGlow.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.perm_granted),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = EmeraldGlow,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        } else {
+            Button(
+                onClick = onGrantClick,
+                modifier = Modifier.testTag(buttonTestTag),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ElectricCyan,
+                    contentColor = Color(0xFF04101A)
+                )
+            ) {
+                Text(text = stringResource(R.string.perm_grant_action))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GeometryStudioCard(
+    settings: IslandSettings,
+    onOffsetXChange: (Int) -> Unit,
+    onOffsetYChange: (Int) -> Unit,
+    onWidthChange: (Int) -> Unit,
+    onHeightChange: (Int) -> Unit,
+    onApplyCenterPreset: () -> Unit,
+    onApplyLeftPreset: () -> Unit,
+    onApplyMiniPreset: () -> Unit,
+    onResetGeometry: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
+        border = BorderStroke(1.dp, ObsidianOutline)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.section_geometry),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                TextButton(
+                    onClick = onResetGeometry,
+                    modifier = Modifier.testTag("btn_reset_geometry")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = stringResource(R.string.action_reset_geometry))
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onApplyCenterPreset,
+                    modifier = Modifier.testTag("preset_center_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Text(
+                        text = stringResource(R.string.preset_center),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                OutlinedButton(
+                    onClick = onApplyLeftPreset,
+                    modifier = Modifier.testTag("preset_left_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Text(
+                        text = stringResource(R.string.preset_left),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                OutlinedButton(
+                    onClick = onApplyMiniPreset,
+                    modifier = Modifier.testTag("preset_mini_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Text(
+                        text = stringResource(R.string.preset_mini),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+
+            GeometrySliderRow(
+                label = stringResource(R.string.label_pos_x),
+                value = settings.offsetXDp,
+                range = IslandSettings.MIN_OFFSET_X..IslandSettings.MAX_OFFSET_X,
+                unit = "dp",
+                sliderTestTag = "slider_offset_x",
+                onValueChange = onOffsetXChange
+            )
+
+            GeometrySliderRow(
+                label = stringResource(R.string.label_pos_y),
+                value = settings.offsetYDp,
+                range = IslandSettings.MIN_OFFSET_Y..IslandSettings.MAX_OFFSET_Y,
+                unit = "dp",
+                sliderTestTag = "slider_offset_y",
+                onValueChange = onOffsetYChange
+            )
+
+            GeometrySliderRow(
+                label = stringResource(R.string.label_width),
+                value = settings.compactWidthDp,
+                range = IslandSettings.MIN_WIDTH_DP..IslandSettings.MAX_WIDTH_DP,
+                unit = "dp",
+                sliderTestTag = "slider_width",
+                onValueChange = onWidthChange
+            )
+
+            GeometrySliderRow(
+                label = stringResource(R.string.label_height),
+                value = settings.compactHeightDp,
+                range = IslandSettings.MIN_HEIGHT_DP..IslandSettings.MAX_HEIGHT_DP,
+                unit = "dp",
+                sliderTestTag = "slider_height",
+                onValueChange = onHeightChange
+            )
+        }
+    }
+}
+
+@Composable
+private fun GeometrySliderRow(
+    label: String,
+    value: Int,
+    range: IntRange,
+    unit: String,
+    sliderTestTag: String,
+    onValueChange: (Int) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Surface(
+                color = ObsidianSurfaceVariant,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "$value $unit",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ElectricCyan,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { onValueChange((value - 2).coerceIn(range.first, range.last)) },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Remove,
+                    contentDescription = "Kurangi $label",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { onValueChange(it.roundToInt()) },
+                valueRange = range.first.toFloat()..range.last.toFloat(),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(sliderTestTag),
+                colors = SliderDefaults.colors(
+                    thumbColor = ElectricCyan,
+                    activeTrackColor = ElectricCyan,
+                    inactiveTrackColor = ObsidianSurfaceVariant
+                )
+            )
+            IconButton(
+                onClick = { onValueChange((value + 2).coerceIn(range.first, range.last)) },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Tambah $label",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureTogglesCard(
+    settings: IslandSettings,
+    onToggleShowNotifications: (Boolean) -> Unit,
+    onToggleShowMedia: (Boolean) -> Unit,
+    onToggleShowCharging: (Boolean) -> Unit,
+    onToggleAutoHideIdle: (Boolean) -> Unit,
+    onToggleGestures: (Boolean) -> Unit,
+    onToggleDragMode: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
+        border = BorderStroke(1.dp, ObsidianOutline)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.section_features),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.NotificationsActive,
+                title = stringResource(R.string.feature_notifications),
+                subtitle = stringResource(R.string.feature_notifications_desc),
+                checked = settings.showNotifications,
+                testTag = "switch_feature_notifications",
+                onCheckedChange = onToggleShowNotifications
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.MusicNote,
+                title = stringResource(R.string.feature_media),
+                subtitle = stringResource(R.string.feature_media_desc),
+                checked = settings.showMediaControls,
+                testTag = "switch_feature_media",
+                onCheckedChange = onToggleShowMedia
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.BatteryChargingFull,
+                title = stringResource(R.string.feature_charging),
+                subtitle = stringResource(R.string.feature_charging_desc),
+                checked = settings.showChargingIndicator,
+                testTag = "switch_feature_charging",
+                onCheckedChange = onToggleShowCharging
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.feature_gestures),
+                subtitle = stringResource(R.string.feature_gestures_desc),
+                checked = settings.gestureControlsEnabled,
+                testTag = "switch_feature_gestures",
+                onCheckedChange = onToggleGestures
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.OpenWith,
+                title = stringResource(R.string.feature_drag_mode),
+                subtitle = stringResource(R.string.feature_drag_mode_desc),
+                checked = settings.dragToRepositionEnabled,
+                testTag = "switch_feature_drag_mode",
+                onCheckedChange = onToggleDragMode
+            )
+
+            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+
+            FeatureSwitchRow(
+                icon = Icons.Rounded.VisibilityOff,
+                title = stringResource(R.string.feature_auto_hide),
+                subtitle = stringResource(R.string.feature_auto_hide_desc),
+                checked = settings.autoHideWhenIdle,
+                testTag = "switch_feature_autohide",
+                onCheckedChange = onToggleAutoHideIdle
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeatureSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (checked) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF04101A),
+                checkedTrackColor = ElectricCyan,
+                uncheckedTrackColor = ObsidianSurfaceVariant
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiveTesterCard(
+    isOverlayRunning: Boolean,
+    onSendTestNotification: () -> Unit,
+    onSimulateCharging: () -> Unit,
+    onOpenQuickActions: () -> Unit,
+    onStartQuickTimer: () -> Unit,
+    onToggleLiveExpand: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
+        border = BorderStroke(1.dp, ObsidianOutline)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.section_tester),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.tester_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onSendTestNotification,
+                    modifier = Modifier.testTag("btn_test_notification"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isOverlayRunning) ElectricCyan else ObsidianSurfaceVariant,
+                        contentColor = if (isOverlayRunning) Color(0xFF04101A) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_notification))
+                }
+
+                OutlinedButton(
+                    onClick = onSimulateCharging,
+                    modifier = Modifier.testTag("btn_test_charging"),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_charging))
+                }
+
+                OutlinedButton(
+                    onClick = onOpenQuickActions,
+                    modifier = Modifier.testTag("btn_test_quick_actions"),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Widgets,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_quick_actions))
+                }
+
+                OutlinedButton(
+                    onClick = onStartQuickTimer,
+                    modifier = Modifier.testTag("btn_test_timer"),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_timer_1m))
+                }
+
+                OutlinedButton(
+                    onClick = onToggleLiveExpand,
+                    modifier = Modifier.testTag("btn_test_expand"),
+                    border = BorderStroke(1.dp, ObsidianOutline)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_expand))
+                }
+            }
+        }
+    }
+}

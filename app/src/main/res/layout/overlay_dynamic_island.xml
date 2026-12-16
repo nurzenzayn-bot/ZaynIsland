@@ -1,0 +1,820 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/island_root_touch_catcher"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:padding="4dp">
+
+    <!-- Floating Obsidian Dynamic Island Capsule -->
+    <FrameLayout
+        android:id="@+id/island_pill_container"
+        android:layout_width="136dp"
+        android:layout_height="36dp"
+        android:layout_gravity="top|center_horizontal"
+        android:background="@drawable/bg_island_pill"
+        android:clickable="true"
+        android:clipToOutline="true"
+        android:elevation="10dp"
+        android:focusable="true">
+
+        <!-- ================= COMPACT MODE ================= -->
+        <LinearLayout
+            android:id="@+id/layout_compact"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp">
+
+            <ImageView
+                android:id="@+id/compact_left_icon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@string/island_cd_app_icon"
+                android:scaleType="centerCrop"
+                android:visibility="gone"
+                tools:src="@drawable/ic_island_music"
+                tools:visibility="visible" />
+
+            <!-- Dead-zone spacer aligned over front punch-hole camera -->
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.example.dynamicisland.view.EqualizerView
+                android:id="@+id/compact_equalizer"
+                android:layout_width="22dp"
+                android:layout_height="14dp"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/compact_right_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textColor="#FF34D399"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:text="04:58" />
+
+            <View
+                android:id="@+id/compact_unread_dot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/bg_island_unread_dot"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- ================= EXPANDED MODE ================= -->
+        <FrameLayout
+            android:id="@+id/layout_expanded"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingStart="16dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="14dp"
+            android:visibility="gone">
+
+            <!-- 1. EXPANDED NOTIFICATION PANEL (+ Quick Reply Chips) -->
+            <LinearLayout
+                android:id="@+id/expanded_notification_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/iv_notif_app_icon"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_island_art_placeholder"
+                        android:contentDescription="@string/island_cd_app_icon"
+                        android:padding="6dp"
+                        android:scaleType="centerInside"
+                        tools:src="@drawable/ic_island_bell" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tv_notif_sender"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:fontFamily="sans-serif-medium"
+                                android:maxLines="1"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="14sp"
+                                tools:text="WhatsApp • Budi" />
+
+                            <TextView
+                                android:id="@+id/tv_notif_time"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:textColor="#99FFFFFF"
+                                android:textSize="11sp"
+                                tools:text="Baru saja" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tv_notif_message"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:textColor="#CCFFFFFF"
+                            android:textSize="12sp"
+                            tools:text="Halo! Meeting kita jadi jam 3 sore ini ya?" />
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/btn_notif_collapse"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_collapse"
+                        android:src="@drawable/ic_island_collapse" />
+                </LinearLayout>
+
+                <!-- One-Tap Quick Reply Chips (shown automatically when RemoteInput is available) -->
+                <LinearLayout
+                    android:id="@+id/layout_quick_replies"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:id="@+id/chip_reply_ok"
+                        android:layout_width="0dp"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_reply_chip"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/quick_reply_ok"
+                        android:textColor="#FF38BDF8"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/chip_reply_wait"
+                        android:layout_width="0dp"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_reply_chip"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/quick_reply_wait"
+                        android:textColor="#FF38BDF8"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/chip_reply_ready"
+                        android:layout_width="0dp"
+                        android:layout_height="30dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_reply_chip"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/quick_reply_ready"
+                        android:textColor="#FF38BDF8"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_notif_open"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_action_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/island_open_app"
+                        android:textColor="#FF04101A"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btn_notif_dismiss"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_action_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/island_dismiss"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 2. EXPANDED MEDIA PLAYER PANEL -->
+            <LinearLayout
+                android:id="@+id/expanded_media_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/media_header_clickable"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/iv_media_art"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:background="@drawable/bg_island_art_placeholder"
+                        android:clipToOutline="true"
+                        android:contentDescription="@string/island_cd_album_art"
+                        android:scaleType="centerCrop"
+                        tools:src="@drawable/ic_island_music" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tv_media_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="14sp"
+                            tools:text="Midnight City" />
+
+                        <TextView
+                            android:id="@+id/tv_media_artist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#B3FFFFFF"
+                            android:textSize="12sp"
+                            tools:text="M83 • Spotify" />
+                    </LinearLayout>
+
+                    <com.example.dynamicisland.view.EqualizerView
+                        android:id="@+id/expanded_equalizer"
+                        android:layout_width="26dp"
+                        android:layout_height="18dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:id="@+id/btn_media_prev"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_prev"
+                        android:src="@drawable/ic_island_prev" />
+
+                    <ImageButton
+                        android:id="@+id/btn_media_play_pause"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="20dp"
+                        android:layout_marginEnd="20dp"
+                        android:background="@drawable/bg_island_action_primary"
+                        android:contentDescription="@string/island_cd_play_pause"
+                        android:src="@drawable/ic_island_pause"
+                        android:tint="#FF04101A" />
+
+                    <ImageButton
+                        android:id="@+id/btn_media_next"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_next"
+                        android:src="@drawable/ic_island_next" />
+
+                    <ImageButton
+                        android:id="@+id/btn_media_collapse"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="16dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_collapse"
+                        android:src="@drawable/ic_island_collapse" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 3. EXPANDED CHARGING & BATTERY PANEL -->
+            <LinearLayout
+                android:id="@+id/expanded_charging_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/iv_charging_bolt"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_charging"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_island_bolt" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tv_charging_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/island_charging_title"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/tv_charging_source"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="#99FFFFFF"
+                            android:textSize="12sp"
+                            tools:text="Pengisian Cepat" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_charging_percent"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-black"
+                        android:textColor="#FF34D399"
+                        android:textSize="22sp"
+                        tools:text="84%" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progress_charging_battery"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="14dp"
+                    android:max="100"
+                    android:progress="84"
+                    android:progressDrawable="@drawable/bg_island_battery_progress" />
+            </LinearLayout>
+
+            <!-- 4. EXPANDED LIVE TIMER / POMODORO PANEL -->
+            <LinearLayout
+                android:id="@+id/expanded_timer_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_timer"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_island_timer" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tv_timer_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/island_timer_title"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tv_timer_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="#99FFFFFF"
+                            android:textSize="11sp"
+                            tools:text="Berjalan" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_timer_countdown"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textColor="#FF38BDF8"
+                        android:textSize="24sp"
+                        android:textStyle="bold"
+                        tools:text="04:58" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progress_timer"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:layout_marginTop="10dp"
+                    android:max="100"
+                    android:progress="80"
+                    android:progressDrawable="@drawable/bg_island_timer_progress" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_timer_plus_one"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_action_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/island_timer_plus_one"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/btn_timer_pause_resume"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_action_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/island_timer_pause"
+                        android:textColor="#FF04101A"
+                        android:textSize="12sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_timer_stop"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_timer_stop"
+                        android:src="@drawable/ic_island_stop" />
+
+                    <ImageButton
+                        android:id="@+id/btn_timer_collapse"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_collapse"
+                        android:src="@drawable/ic_island_collapse" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 5. EXPANDED QUICK ACTION HUB (Long-Press Control Dock) -->
+            <LinearLayout
+                android:id="@+id/expanded_quick_actions_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/island_quick_actions_title"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_quick_battery_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:fontFamily="monospace"
+                        android:textColor="#FF34D399"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="84%" />
+
+                    <ImageButton
+                        android:id="@+id/btn_quick_collapse"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_collapse"
+                        android:src="@drawable/ic_island_collapse" />
+                </LinearLayout>
+
+                <!-- Quick Action Buttons Row: Torch + Timer 5m + Settings -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/btn_quick_torch"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_action_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@string/island_cd_torch"
+                            android:src="@drawable/ic_island_torch" />
+
+                        <TextView
+                            android:id="@+id/tv_quick_torch_state"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/island_torch_label"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/btn_quick_timer"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_island_action_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@string/island_cd_timer"
+                            android:src="@drawable/ic_island_timer" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/island_quick_timer_5m"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btn_quick_open_app"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_island_action_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="@string/island_open_app"
+                        android:textColor="#FF04101A"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Interactive Media Volume Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:id="@+id/btn_quick_vol_down"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_vol_down"
+                        android:src="@drawable/ic_island_volume_down" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_quick_volume"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="0dp"
+                        android:layout_height="8dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="10dp"
+                        android:layout_weight="1"
+                        android:max="100"
+                        android:progress="60"
+                        android:progressDrawable="@drawable/bg_island_timer_progress" />
+
+                    <TextView
+                        android:id="@+id/tv_quick_volume_percent"
+                        android:layout_width="36dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:fontFamily="monospace"
+                        android:gravity="end"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="11sp"
+                        tools:text="60%" />
+
+                    <ImageButton
+                        android:id="@+id/btn_quick_vol_up"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_island_circle_btn"
+                        android:contentDescription="@string/island_cd_vol_up"
+                        android:src="@drawable/ic_island_volume_up" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 6. EXPANDED IDLE QUICK STATUS PANEL -->
+            <LinearLayout
+                android:id="@+id/expanded_idle_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_island_art_placeholder"
+                    android:contentDescription="@string/app_name"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_island_status" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/island_idle_title"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_idle_battery_info"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/island_idle_subtitle"
+                        android:textColor="#B3FFFFFF"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btn_idle_quick_hub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_island_action_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/island_quick_actions_title"
+                    android:textColor="#FF04101A"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btn_idle_settings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_island_action_secondary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/island_open_app"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+        </FrameLayout>
+    </FrameLayout>
+</FrameLayout>

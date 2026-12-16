@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dynamic Island</string>
+    <string name="notification_listener_label">Dynamic Island Notifikasi &amp; Media</string>
+
+    <!-- Foreground Service Notification -->
+    <string name="fgs_channel_name">Layanan Dynamic Island</string>
+    <string name="fgs_channel_desc">Menjaga kapsul Dynamic Island tetap aktif di atas aplikasi lain</string>
+    <string name="fgs_notification_title">Dynamic Island Aktif</string>
+    <string name="fgs_notification_text">Kapsul melayang berjalan di latar belakang. Ketuk untuk membuka pengaturan.</string>
+    <string name="fgs_action_stop">Nonaktifkan</string>
+
+    <!-- Demo Notification Channel -->
+    <string name="demo_channel_name">Uji Coba Notifikasi</string>
+    <string name="demo_channel_desc">Saluran untuk menguji tampilan notifikasi masuk pada Dynamic Island</string>
+    <string name="demo_notification_title">Pesan Baru</string>
+    <string name="demo_notification_body">Halo! Dynamic Island siap menampilkan notifikasi interaktif di layar Anda.</string>
+
+    <!-- Overlay Content Strings -->
+    <string name="island_open_app">Buka</string>
+    <string name="island_dismiss">Tutup</string>
+    <string name="island_charging_title">Mengisi Daya</string>
+    <string name="island_fast_charging">Pengisian Cepat</string>
+    <string name="island_battery_full">Baterai Penuh</string>
+    <string name="island_discharging_title">Daya Terputus</string>
+    <string name="island_idle_title">Dynamic Island</string>
+    <string name="island_idle_subtitle">Siap menangkap notifikasi &amp; media</string>
+    <string name="island_no_media_title">Tidak Ada Media</string>
+    <string name="island_unknown_artist">Artis Tidak Diketahui</string>
+    <string name="island_cd_app_icon">Ikon aplikasi</string>
+    <string name="island_cd_album_art">Sampul album media</string>
+    <string name="island_cd_prev">Lagu sebelumnya</string>
+    <string name="island_cd_play_pause">Putar atau jeda media</string>
+    <string name="island_cd_next">Lagu berikutnya</string>
+    <string name="island_cd_charging">Ikon pengisian daya</string>
+    <string name="island_cd_collapse">Kecilkan kapsul</string>
+
+    <!-- Main UI Strings -->
+    <string name="header_title">Dynamic Island</string>
+    <string name="header_subtitle">Kapsul Interaktif • Android 12–15 &amp; HyperOS</string>
+    <string name="master_toggle_title">Aktifkan Overlay Kapsul</string>
+    <string name="master_toggle_active">Kapsul aktif melayang di atas semua aplikasi</string>
+    <string name="master_toggle_inactive">Aktifkan izin terlebih dahulu untuk memulai</string>
+
+    <string name="section_permissions">Izin Sistem Wajib</string>
+    <string name="perm_overlay_title">Tampilkan di Atas Aplikasi</string>
+    <string name="perm_overlay_desc">Wajib agar kapsul melayang di area kamera depan (SYSTEM_ALERT_WINDOW)</string>
+    <string name="perm_notification_title">Akses Notifikasi &amp; Media</string>
+    <string name="perm_notification_desc">Menangkap pesan masuk &amp; kontrol pemutar musik aktif (NotificationListenerService)</string>
+    <string name="perm_post_notif_title">Izin Notifikasi Android 13+</string>
+    <string name="perm_post_notif_desc">Diperlukan agar layanan latar belakang berjalan stabil tanpa dihentikan sistem</string>
+    <string name="perm_granted">Aktif</string>
+    <string name="perm_grant_action">Izinkan</string>
+
+    <string name="hyperos_card_title">Optimasi HyperOS / MIUI</string>
+    <string name="hyperos_card_desc">Pada perangkat Xiaomi/HyperOS, pastikan opsi "Tampilkan jendela pop-up di latar belakang" &amp; "Mulai otomatis" aktif di Info Aplikasi agar kapsul tetap mulus.</string>
+    <string name="hyperos_open_settings">Buka Info Aplikasi</string>
+
+    <string name="section_geometry">Kustomisasi Posisi &amp; Ukuran</string>
+    <string name="label_pos_x">Posisi Horizontal (X)</string>
+    <string name="label_pos_y">Jarak dari Atas (Y)</string>
+    <string name="label_width">Lebar Kapsul</string>
+    <string name="label_height">Tinggi Kapsul</string>
+    <string name="preset_center">Punch-Hole Tengah</string>
+    <string name="preset_left">Punch-Hole Kiri</string>
+    <string name="preset_mini">Kapsul Ringkas</string>
+    <string name="action_reset_geometry">Reset Default</string>
+
+    <string name="section_features">Fitur Kapsul</string>
+    <string name="feature_notifications">Notifikasi Masuk Interaktif</string>
+    <string name="feature_notifications_desc">Tampilkan pesan WhatsApp, Telegram, dll. di kapsul</string>
+    <string name="feature_media">Kontrol Pemutar Musik</string>
+    <string name="feature_media_desc">Judul lagu, artis, &amp; tombol Play/Pause/Next otomatis</string>
+    <string name="feature_charging">Animasi Pengisian Daya</string>
+    <string name="feature_charging_desc">Tampilkan status baterai saat charger dicolokkan</string>
+    <string name="feature_auto_hide">Sembunyikan Saat Idle</string>
+    <string name="feature_auto_hide_desc">Hanya tampilkan kapsul saat ada aktivitas media, notifikasi, atau charger</string>
+
+    <string name="section_tester">Uji Coba Langsung</string>
+    <string name="tester_subtitle">Ketuk tombol di bawah untuk menguji animasi spring pada overlay aktif</string>
+    <string name="test_btn_notification">Kirim Notifikasi Tes</string>
+    <string name="test_btn_charging">Simulasi Charger</string>
+    <string name="test_btn_expand">Toggle Melebar</string>
+    <string name="toast_enable_overlay_first">Aktifkan izin Overlay &amp; nyalakan Dynamic Island terlebih dahulu</string>
+
+    <!-- Interactive Quick Reply, Timer & Quick Actions -->
+    <string name="quick_reply_ok">Oke 👍 </string>
+    <string name="quick_reply_wait">Sebentar ya</string>
+    <string name="quick_reply_ready">Siap!</string>
+    <string name="toast_quick_reply_sent">Balasan cepat terkirim</string>
+
+    <string name="island_timer_title">Timer Langsung</string>
+    <string name="island_timer_finished">Waktu Habis!</string>
+    <string name="island_timer_plus_one">+1 Mnt</string>
+    <string name="island_timer_pause">Jeda</string>
+    <string name="island_timer_resume">Lanjut</string>
+    <string name="island_timer_stop">Hentikan</string>
+
+    <string name="island_quick_actions_title">Aksi Cepat</string>
+    <string name="island_torch_label">Senter</string>
+    <string name="island_torch_on">Menyala</string>
+    <string name="island_torch_off">Mati</string>
+    <string name="island_quick_timer_5m">Timer 5m</string>
+    <string name="island_volume_label">Volume</string>
+    <string name="island_cd_torch">Aktifkan atau matikan senter</string>
+    <string name="island_cd_timer">Kontrol timer langsung</string>
+    <string name="island_cd_vol_down">Kurangi volume media</string>
+    <string name="island_cd_vol_up">Tambah volume media</string>
+
+    <!-- Interactive Settings UI Additions -->
+    <string name="section_live_hub">Aktivitas Langsung &amp; Aksi Cepat</string>
+    <string name="live_hub_subtitle">Mulai timer hitung mundur atau kontrol perangkat langsung di kapsul Dynamic Island</string>
+    <string name="feature_gestures">Gestur Interaktif Kapsul</string>
+    <string name="feature_gestures_desc">Tekan lama = Aksi Cepat, Geser kiri/kanan = Lewati lagu / Hapus notif, Geser atas = Kecilkan</string>
+    <string name="feature_drag_mode">Mode Seret Bebas di Layar</string>
+    <string name="feature_drag_mode_desc">Geser posisi kapsul langsung dengan jari di layar lalu simpan otomatis</string>
+    <string name="test_btn_quick_actions">Buka Aksi Cepat</string>
+    <string name="test_btn_timer_1m">Mulai Timer 1m</string>
+</resources>
