@@ -49,6 +49,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".dynamicisland.ai.RobitVoiceCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Persistent WindowManager Overlay Service for Dynamic Island -->
         <service
             android:name=".dynamicisland.service.DynamicIslandOverlayService"

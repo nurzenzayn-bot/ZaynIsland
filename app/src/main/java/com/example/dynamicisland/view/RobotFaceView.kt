@@ -30,6 +30,7 @@ class RobotFaceView @JvmOverloads constructor(
     private var currentMood: RobotMood = RobotMood.WATCHING
     private var isSpeaking: Boolean = false
     private var animPhase: Float = 0f
+    private var customAccentColor: Int = Color.parseColor("#FF38BDF8")
 
     private val visorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -91,6 +92,12 @@ class RobotFaceView @JvmOverloads constructor(
     fun setSpeaking(speaking: Boolean) {
         if (isSpeaking == speaking) return
         isSpeaking = speaking
+        invalidate()
+    }
+
+    fun setAccentColor(color: Int) {
+        if (customAccentColor == color) return
+        customAccentColor = color
         invalidate()
     }
 
@@ -273,7 +280,7 @@ class RobotFaceView @JvmOverloads constructor(
         RobotMood.CHARGING, RobotMood.MUSIC -> Color.parseColor("#FF34D399")
         RobotMood.ALERT -> Color.parseColor("#FFFBBF24")
         RobotMood.SLEEPY -> Color.parseColor("#FF94A3B8")
-        else -> Color.parseColor("#FF38BDF8")
+        else -> customAccentColor
     }
 
     private fun adjustAlpha(color: Int, factor: Float): Int {

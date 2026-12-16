@@ -24,7 +24,15 @@ class DynamicIslandAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Intentionally no-op: service is used strictly for TYPE_ACCESSIBILITY_OVERLAY Z-layer.
+        // Re-check fullscreen visibility when foreground window changes (privacy-safe: no content read).
+        val pkg = event?.packageName?.toString()
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            !pkg.isNullOrBlank() &&
+            pkg != packageName &&
+            pkg != "com.android.systemui"
+        ) {
+            onWindowStateChangedCallback?.invoke()
+        }
     }
 
     override fun onInterrupt() {
@@ -55,5 +63,8 @@ class DynamicIslandAccessibilityService : AccessibilityService() {
         @Volatile
         var activeInstance: DynamicIslandAccessibilityService? = null
             private set
+
+        @Volatile
+        var onWindowStateChangedCallback: (() -> Unit)? = null
     }
 }

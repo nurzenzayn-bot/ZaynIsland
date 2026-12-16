@@ -15,9 +15,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.MainActivity
 import com.example.R
+import com.example.dynamicisland.ai.RobitVoiceCaptureActivity
 import com.example.dynamicisland.ai.RobotCompanionCoordinator
 import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
+import com.example.dynamicisland.model.CapsuleBorderStyle
 import com.example.dynamicisland.model.IslandBatteryState
 import com.example.dynamicisland.model.IslandCommand
 import com.example.dynamicisland.model.IslandMediaState
@@ -25,6 +27,7 @@ import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.RobotCompanionState
+import com.example.dynamicisland.model.RobotThemeColor
 import com.example.dynamicisland.service.DynamicIslandOverlayService
 import com.example.dynamicisland.util.PermissionHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -211,6 +214,29 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun setRobotThemeColor(color: RobotThemeColor) {
+        repository.updateSettings { it.copy(robotThemeColor = color) }
+    }
+
+    fun setCapsuleBorderStyle(style: CapsuleBorderStyle) {
+        repository.updateSettings { it.copy(capsuleBorderStyle = style) }
+    }
+
+    fun setAlbumGlowEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(albumGlowEnabled = enabled) }
+    }
+
+    fun setAutoHideFullscreenEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(autoHideFullscreenEnabled = enabled) }
+    }
+
+    fun setRobitVoiceEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(robitVoiceEnabled = enabled) }
+        if (!enabled) {
+            RobotCompanionCoordinator.stopSpeakingVoice()
+        }
+    }
+
     fun patRobot() {
         if (IslandStateBus.isOverlayRunning.value) {
             IslandStateBus.sendOverlayCommand(IslandCommand.PatRobot)
@@ -225,6 +251,10 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
 
     fun askRobot(prompt: String) {
         RobotCompanionCoordinator.askRobot(prompt)
+    }
+
+    fun startVoiceToRobit() {
+        RobitVoiceCaptureActivity.launch(getApplication())
     }
 
     fun openRobotInOverlay(): Boolean {
@@ -352,6 +382,24 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
     fun triggerChargingSimulation(): Boolean {
         if (!IslandStateBus.isOverlayRunning.value) return false
         IslandStateBus.sendOverlayCommand(IslandCommand.SimulateChargingBanner)
+        return true
+    }
+
+    fun triggerCallSimulation(): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.SimulateIncomingCall)
+        return true
+    }
+
+    fun triggerNavigationSimulation(): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.SimulateNavigation)
+        return true
+    }
+
+    fun triggerDownloadSimulation(): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.SimulateDownload)
         return true
     }
 

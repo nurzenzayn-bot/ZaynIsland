@@ -121,9 +121,15 @@ class MainActivity : ComponentActivity() {
                     onToggleDragMode = viewModel::setDragToRepositionEnabled,
                     onToggleAmoledAntiBurnIn = viewModel::setAmoledAntiBurnInEnabled,
                     onToggleRobotCompanion = viewModel::setRobotCompanionEnabled,
+                    onRobotThemeColorChange = viewModel::setRobotThemeColor,
+                    onCapsuleBorderStyleChange = viewModel::setCapsuleBorderStyle,
+                    onToggleAlbumGlow = viewModel::setAlbumGlowEnabled,
+                    onToggleAutoHideFullscreen = viewModel::setAutoHideFullscreenEnabled,
+                    onToggleRobitVoice = viewModel::setRobitVoiceEnabled,
                     onPatRobot = viewModel::patRobot,
                     onWaveRobot = viewModel::waveAndGreetRobot,
                     onAskRobot = viewModel::askRobot,
+                    onStartVoiceToRobit = viewModel::startVoiceToRobit,
                     onOpenRobotInOverlay = {
                         if (!viewModel.openRobotInOverlay()) {
                             showEnableOverlayHint()
@@ -154,6 +160,21 @@ class MainActivity : ComponentActivity() {
                     },
                     onSimulateCharging = {
                         if (!viewModel.triggerChargingSimulation()) {
+                            showEnableOverlayHint()
+                        }
+                    },
+                    onSimulateCall = {
+                        if (!viewModel.triggerCallSimulation()) {
+                            showEnableOverlayHint()
+                        }
+                    },
+                    onSimulateNavigation = {
+                        if (!viewModel.triggerNavigationSimulation()) {
+                            showEnableOverlayHint()
+                        }
+                    },
+                    onSimulateDownload = {
+                        if (!viewModel.triggerDownloadSimulation()) {
                             showEnableOverlayHint()
                         }
                     },

@@ -30,6 +30,7 @@ class RobotArmView @JvmOverloads constructor(
 
     private var currentGesture: RobotGesture = RobotGesture.IDLE
     private var animPhase: Float = 0f
+    private var customAccentColor: Int = Color.parseColor("#FF38BDF8")
 
     private val armPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -75,6 +76,12 @@ class RobotArmView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setAccentColor(color: Int) {
+        if (customAccentColor == color) return
+        customAccentColor = color
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (currentGesture == RobotGesture.IDLE) return
@@ -86,11 +93,8 @@ class RobotArmView @JvmOverloads constructor(
         val accentColor = when (currentGesture) {
             RobotGesture.HEART_FINGER -> Color.parseColor("#FFFB7185")
             RobotGesture.THUMBS_UP, RobotGesture.CHEER -> Color.parseColor("#FF34D399")
-            RobotGesture.PEACE -> Color.parseColor("#FF22D3EE")
-            RobotGesture.SALUTE -> Color.parseColor("#FF7DD3FC")
             RobotGesture.THINK_CHIN -> Color.parseColor("#FFFBBF24")
-            RobotGesture.POINT_UP -> Color.parseColor("#FF60A5FA")
-            else -> Color.parseColor("#FF38BDF8")
+            else -> customAccentColor
         }
         armPaint.color = accentColor
         effectPaint.color = Color.argb(

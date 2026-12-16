@@ -2,8 +2,12 @@ package com.example.dynamicisland.data
 
 import com.example.dynamicisland.model.IslandAccessoryState
 import com.example.dynamicisland.model.IslandBatteryState
+import com.example.dynamicisland.model.IslandCallState
 import com.example.dynamicisland.model.IslandCommand
+import com.example.dynamicisland.model.IslandDisplayMode
+import com.example.dynamicisland.model.IslandDownloadState
 import com.example.dynamicisland.model.IslandMediaState
+import com.example.dynamicisland.model.IslandNavigationState
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.MediaCommand
@@ -18,7 +22,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-process reactive state bus connecting IslandNotificationListenerService,
- * PowerStatusReceiver, DynamicIslandOverlayService, and MainActivity.
+ * DynamicIslandAccessibilityService, PowerStatusReceiver, DynamicIslandOverlayService, and MainActivity.
  */
 object IslandStateBus {
 
@@ -31,11 +35,23 @@ object IslandStateBus {
     private val _isAccessibilityServiceConnected = MutableStateFlow(false)
     val isAccessibilityServiceConnected: StateFlow<Boolean> = _isAccessibilityServiceConnected.asStateFlow()
 
+    private val _isFullscreenAppActive = MutableStateFlow(false)
+    val isFullscreenAppActive: StateFlow<Boolean> = _isFullscreenAppActive.asStateFlow()
+
     private val _activeNotification = MutableStateFlow<IslandNotification?>(null)
     val activeNotification: StateFlow<IslandNotification?> = _activeNotification.asStateFlow()
 
     private val _activeMedia = MutableStateFlow<IslandMediaState?>(null)
     val activeMedia: StateFlow<IslandMediaState?> = _activeMedia.asStateFlow()
+
+    private val _activeCall = MutableStateFlow(IslandCallState())
+    val activeCall: StateFlow<IslandCallState> = _activeCall.asStateFlow()
+
+    private val _activeNavigation = MutableStateFlow(IslandNavigationState())
+    val activeNavigation: StateFlow<IslandNavigationState> = _activeNavigation.asStateFlow()
+
+    private val _activeDownload = MutableStateFlow(IslandDownloadState())
+    val activeDownload: StateFlow<IslandDownloadState> = _activeDownload.asStateFlow()
 
     private val _batteryState = MutableStateFlow(IslandBatteryState())
     val batteryState: StateFlow<IslandBatteryState> = _batteryState.asStateFlow()
@@ -55,13 +71,16 @@ object IslandStateBus {
     private val _mediaVolumePercent = MutableStateFlow(50)
     val mediaVolumePercent: StateFlow<Int> = _mediaVolumePercent.asStateFlow()
 
+    private val _preferredLiveMode = MutableStateFlow<IslandDisplayMode?>(null)
+    val preferredLiveMode: StateFlow<IslandDisplayMode?> = _preferredLiveMode.asStateFlow()
+
     private val _mediaCommands = MutableSharedFlow<MediaCommand>(extraBufferCapacity = 16)
     val mediaCommands: SharedFlow<MediaCommand> = _mediaCommands.asSharedFlow()
 
     private val _dismissNotificationRequests = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val dismissNotificationRequests: SharedFlow<String> = _dismissNotificationRequests.asSharedFlow()
 
-    private val _overlayCommands = MutableSharedFlow<IslandCommand>(extraBufferCapacity = 24)
+    private val _overlayCommands = MutableSharedFlow<IslandCommand>(extraBufferCapacity = 32)
     val overlayCommands: SharedFlow<IslandCommand> = _overlayCommands.asSharedFlow()
 
     fun updateRobotState(transform: (RobotCompanionState) -> RobotCompanionState) {
@@ -80,10 +99,36 @@ object IslandStateBus {
 
     fun setAccessibilityServiceConnected(connected: Boolean) {
         _isAccessibilityServiceConnected.value = connected
+        if (!connected) {
+            _isFullscreenAppActive.value = false
+        }
+    }
+
+    fun setFullscreenAppActive(fullscreen: Boolean) {
+        _isFullscreenAppActive.value = fullscreen
+    }
+
+    fun setPreferredLiveMode(mode: IslandDisplayMode?) {
+        _preferredLiveMode.value = mode
     }
 
     fun postNotification(notification: IslandNotification) {
         _activeNotification.value = notification
+    }
+
+    fun updateNotificationSmartReplies(
+        notificationKey: String,
+        replies: List<String> = emptyList(),
+        isGenerating: Boolean = false,
+        error: String? = null
+    ) {
+        val current = _activeNotification.value ?: return
+        if (current.key != notificationKey) return
+        _activeNotification.value = current.copy(
+            aiReplies = replies,
+            isGeneratingAiReplies = isGenerating,
+            aiReplyError = error
+        )
     }
 
     fun clearNotification(key: String? = null) {
@@ -95,6 +140,42 @@ object IslandStateBus {
 
     fun updateMedia(media: IslandMediaState?) {
         _activeMedia.value = media
+    }
+
+    fun postCall(callState: IslandCallState) {
+        _activeCall.value = callState
+    }
+
+    fun clearCall(key: String? = null) {
+        val current = _activeCall.value
+        if (!current.isActive) return
+        if (key == null || current.key == key) {
+            _activeCall.value = IslandCallState()
+        }
+    }
+
+    fun postNavigation(navState: IslandNavigationState) {
+        _activeNavigation.value = navState
+    }
+
+    fun clearNavigation(key: String? = null) {
+        val current = _activeNavigation.value
+        if (!current.isActive) return
+        if (key == null || current.key == key) {
+            _activeNavigation.value = IslandNavigationState()
+        }
+    }
+
+    fun postDownload(downloadState: IslandDownloadState) {
+        _activeDownload.value = downloadState
+    }
+
+    fun clearDownload(key: String? = null) {
+        val current = _activeDownload.value
+        if (!current.isActive) return
+        if (key == null || current.key == key) {
+            _activeDownload.value = IslandDownloadState()
+        }
     }
 
     fun updateBattery(
@@ -148,6 +229,9 @@ object IslandStateBus {
 
     fun requestDismissNotification(key: String) {
         clearNotification(key)
+        clearCall(key)
+        clearNavigation(key)
+        clearDownload(key)
         _dismissNotificationRequests.tryEmit(key)
     }
 

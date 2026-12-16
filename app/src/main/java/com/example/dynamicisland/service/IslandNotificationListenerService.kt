@@ -6,6 +6,7 @@ import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.media.MediaMetadata
@@ -20,7 +21,10 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
 import com.example.dynamicisland.data.IslandStateBus
+import com.example.dynamicisland.model.IslandCallState
+import com.example.dynamicisland.model.IslandDownloadState
 import com.example.dynamicisland.model.IslandMediaState
+import com.example.dynamicisland.model.IslandNavigationState
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.MediaCommand
 import kotlinx.coroutines.CoroutineScope
@@ -134,10 +138,87 @@ class IslandNotificationListenerService : NotificationListenerService() {
 
         val safeExtras = extras ?: return
         val content = extractNotificationContent(safeExtras)
-        if (content.title.isEmpty() && content.body.isEmpty()) return
-
         val appName = resolveAppLabel(statusBarNotif.packageName)
         val iconDrawable = resolveNotificationIcon(statusBarNotif)
+
+        // 1. Live Call Live Activity (CATEGORY_CALL)
+        if (notification.category == Notification.CATEGORY_CALL &&
+            (content.title.isNotEmpty() || content.body.isNotEmpty())
+        ) {
+            val (answerAction, declineAction) = extractCallActions(notification)
+            val isIncoming = answerAction != null ||
+                content.body.contains("masuk", ignoreCase = true) ||
+                content.body.contains("incoming", ignoreCase = true) ||
+                content.body.contains("calling", ignoreCase = true)
+            IslandStateBus.postCall(
+                IslandCallState(
+                    key = statusBarNotif.key,
+                    packageName = statusBarNotif.packageName,
+                    appName = appName,
+                    callerName = content.title.ifEmpty { appName },
+                    callStatus = content.body.ifEmpty { if (isIncoming) "Panggilan Masuk" else "Berlangsung" },
+                    isIncoming = isIncoming,
+                    answerAction = answerAction,
+                    declineAction = declineAction,
+                    contentIntent = notification.contentIntent,
+                    callerIcon = iconDrawable,
+                    startedAtMillis = statusBarNotif.postTime.takeIf { it > 0L }
+                        ?: System.currentTimeMillis()
+                )
+            )
+            return
+        }
+
+        // 2. Live Maps / Turn-by-Turn Navigation Activity
+        val isNavigationNotif = notification.category == Notification.CATEGORY_NAVIGATION ||
+            (statusBarNotif.isOngoing && (
+                statusBarNotif.packageName == "com.google.android.apps.maps" ||
+                    statusBarNotif.packageName == "com.waze"
+                ))
+        if (isNavigationNotif && (content.title.isNotEmpty() || content.body.isNotEmpty())) {
+            val primaryInstruction = content.title.ifEmpty { content.body }
+            val secondaryEta = if (content.title.isNotEmpty()) content.body else appName
+            IslandStateBus.postNavigation(
+                IslandNavigationState(
+                    key = statusBarNotif.key,
+                    packageName = statusBarNotif.packageName,
+                    instruction = primaryInstruction,
+                    distanceOrEta = secondaryEta,
+                    maneuverHint = detectManeuverHint("$primaryInstruction $secondaryEta"),
+                    contentIntent = notification.contentIntent,
+                    navIcon = iconDrawable
+                )
+            )
+            return
+        }
+
+        // 3. Live Download / Progress Transfer Activity
+        val progressMax = safeExtras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val progressVal = safeExtras.getInt(Notification.EXTRA_PROGRESS, 0)
+        val progressIndeterminate = safeExtras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val hasProgress = notification.category == Notification.CATEGORY_PROGRESS ||
+            ((progressMax > 0 || progressIndeterminate) && statusBarNotif.isOngoing &&
+                notification.category != Notification.CATEGORY_TRANSPORT)
+        if (hasProgress && !isDemoTestNotification) {
+            if (progressMax > 0 && progressVal >= progressMax && !statusBarNotif.isOngoing) {
+                IslandStateBus.clearDownload(statusBarNotif.key)
+            } else {
+                IslandStateBus.postDownload(
+                    IslandDownloadState(
+                        key = statusBarNotif.key,
+                        title = content.title.ifEmpty { appName },
+                        progress = progressVal.coerceAtLeast(0),
+                        max = if (progressMax > 0) progressMax else 100,
+                        isIndeterminate = progressIndeterminate,
+                        statusText = content.body,
+                        contentIntent = notification.contentIntent
+                    )
+                )
+            }
+            return
+        }
+
+        if (content.title.isEmpty() && content.body.isEmpty()) return
 
         IslandStateBus.postNotification(
             IslandNotification(
@@ -184,6 +265,57 @@ class IslandNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
         IslandStateBus.clearNotification(key)
+        IslandStateBus.clearCall(key)
+        IslandStateBus.clearNavigation(key)
+        IslandStateBus.clearDownload(key)
+    }
+
+    private fun extractCallActions(
+        notification: Notification
+    ): Pair<Notification.Action?, Notification.Action?> {
+        val candidates = mutableListOf<Notification.Action>()
+        notification.actions?.let { candidates.addAll(it) }
+        try {
+            candidates.addAll(Notification.WearableExtender(notification).actions)
+        } catch (_: Exception) {
+            // Safe ignore
+        }
+
+        var answer: Notification.Action? = null
+        var decline: Notification.Action? = null
+
+        for (action in candidates) {
+            val label = action.title?.toString()?.lowercase().orEmpty()
+            val semantic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) action.semanticAction else 0
+            val isAnswer = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                semantic == Notification.Action.SEMANTIC_ACTION_CALL) ||
+                label.contains("answer") || label.contains("accept") ||
+                label.contains("angkat") || label.contains("terima") || label.contains("jawab")
+            val isDecline = label.contains("decline") || label.contains("reject") ||
+                label.contains("dismiss") || label.contains("hang up") ||
+                label.contains("end") || label.contains("tolak") ||
+                label.contains("tutup") || label.contains("akhiri")
+
+            if (isAnswer && answer == null) {
+                answer = action
+            } else if (isDecline && decline == null) {
+                decline = action
+            }
+        }
+        if (decline == null && candidates.size == 1 && answer == null) {
+            decline = candidates.first()
+        }
+        return Pair(answer, decline)
+    }
+
+    private fun detectManeuverHint(text: String): String {
+        val lower = text.lowercase()
+        return when {
+            "putar" in lower || "u-turn" in lower || "balik" in lower -> "UTURN"
+            "kiri" in lower || "left" in lower -> "LEFT"
+            "kanan" in lower || "right" in lower -> "RIGHT"
+            else -> "STRAIGHT"
+        }
     }
 
     private data class ExtractedContent(
@@ -465,6 +597,10 @@ class IslandNotificationListenerService : NotificationListenerService() {
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
 
+        val playback = controller.playbackState
+        val durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+        val rawPositionMs = playback?.position?.coerceAtLeast(0L) ?: 0L
+        val positionMs = if (durationMs > 0L) rawPositionMs.coerceAtMost(durationMs) else rawPositionMs
         val isPlaying = playbackState == PlaybackState.STATE_PLAYING ||
             playbackState == PlaybackState.STATE_BUFFERING ||
             playbackState == PlaybackState.STATE_CONNECTING
@@ -478,9 +614,48 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 isPlaying = isPlaying,
                 albumArt = albumArt,
                 appIcon = resolveAppIcon(controller.packageName),
-                sessionActivity = controller.sessionActivity
+                sessionActivity = controller.sessionActivity,
+                durationMs = durationMs,
+                positionMs = positionMs,
+                accentColor = extractDominantAccentColor(albumArt)
             )
         )
+    }
+
+    private fun extractDominantAccentColor(bitmap: Bitmap?): Int {
+        val fallback = Color.parseColor("#FF38BDF8")
+        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return fallback
+        return try {
+            val stepX = (bitmap.width / 10).coerceAtLeast(1)
+            val stepY = (bitmap.height / 10).coerceAtLeast(1)
+            val hsv = FloatArray(3)
+            var bestScore = -1f
+            var bestColor = fallback
+            var y = stepY / 2
+            while (y < bitmap.height) {
+                var x = stepX / 2
+                while (x < bitmap.width) {
+                    val px = bitmap.getPixel(x, y)
+                    if (Color.alpha(px) > 128) {
+                        Color.colorToHSV(px, hsv)
+                        val sat = hsv[1]
+                        val brightness = hsv[2]
+                        if (brightness in 0.25f..0.96f) {
+                            val score = sat * 2.2f + brightness * 0.6f
+                            if (score > bestScore) {
+                                bestScore = score
+                                bestColor = Color.rgb(Color.red(px), Color.green(px), Color.blue(px))
+                            }
+                        }
+                    }
+                    x += stepX
+                }
+                y += stepY
+            }
+            bestColor
+        } catch (_: Exception) {
+            fallback
+        }
     }
 
     private fun observeControlCommands() {
@@ -512,8 +687,11 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 MediaCommand.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                 MediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
                 MediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                is MediaCommand.SEEK_TO -> null
             }
-            dispatchMediaKeyViaAudioManager(fallbackKeyCode)
+            if (fallbackKeyCode != null) {
+                dispatchMediaKeyViaAudioManager(fallbackKeyCode)
+            }
             return
         }
 
@@ -562,6 +740,12 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 } else {
                     dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                 }
+            }
+
+            is MediaCommand.SEEK_TO -> {
+                controls.seekTo(command.positionMs.coerceAtLeast(0L))
+                publishCurrentMediaState()
+                return
             }
         }
 
@@ -619,6 +803,8 @@ class IslandNotificationListenerService : NotificationListenerService() {
                         dispatchMediaKeyViaAudioManager(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                     }
                 }
+
+                is MediaCommand.SEEK_TO -> Unit
             }
             publishCurrentMediaState()
         }

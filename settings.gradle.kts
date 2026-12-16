@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Dynamic Island"
+rootProject.name = "Robit Island"
 
 include(":app")

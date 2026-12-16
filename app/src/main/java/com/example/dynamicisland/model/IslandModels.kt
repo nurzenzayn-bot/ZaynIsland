@@ -4,10 +4,34 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 
 /**
- * Persistent user customization settings for the floating Dynamic Island capsule.
+ * Accent color presets for ROBIT's animated visor eyes and Neon capsule borders.
+ */
+enum class RobotThemeColor(
+    val colorInt: Int,
+    val label: String
+) {
+    CYAN(Color.parseColor("#FF38BDF8"), "Cyan"),
+    EMERALD(Color.parseColor("#FF34D399"), "Emerald"),
+    ROSE(Color.parseColor("#FFFB7185"), "Rose"),
+    GOLD(Color.parseColor("#FFFBBF24"), "Gold"),
+    VIOLET(Color.parseColor("#FFA78BFA"), "Violet")
+}
+
+/**
+ * Outer rim border aesthetic for the pitch-black AMOLED capsule.
+ */
+enum class CapsuleBorderStyle(val label: String) {
+    SUBTLE_WHITE("Klasik"),
+    NEON_ACCENT("Neon"),
+    PURE_STEALTH("Stealth")
+}
+
+/**
+ * Persistent user customization settings for the floating Robit Island capsule.
  */
 data class IslandSettings(
     val isOverlayEnabled: Boolean = false,
@@ -22,7 +46,12 @@ data class IslandSettings(
     val gestureControlsEnabled: Boolean = true,
     val dragToRepositionEnabled: Boolean = false,
     val amoledAntiBurnInEnabled: Boolean = true,
-    val robotCompanionEnabled: Boolean = true
+    val robotCompanionEnabled: Boolean = true,
+    val robotThemeColor: RobotThemeColor = RobotThemeColor.CYAN,
+    val capsuleBorderStyle: CapsuleBorderStyle = CapsuleBorderStyle.SUBTLE_WHITE,
+    val albumGlowEnabled: Boolean = true,
+    val autoHideFullscreenEnabled: Boolean = true,
+    val robitVoiceEnabled: Boolean = false
 ) {
     companion object {
         const val MIN_OFFSET_X = -160
@@ -37,7 +66,7 @@ data class IslandSettings(
 }
 
 /**
- * Facial expressions rendered on the left-of-camera animated robot visor.
+ * Facial expressions rendered on the left-of-camera animated ROBIT visor.
  */
 enum class RobotMood {
     WATCHING,
@@ -53,7 +82,7 @@ enum class RobotMood {
 }
 
 /**
- * Articulated hand gestures rendered on the right-of-camera robot arm during interactions.
+ * Articulated hand gestures rendered on the right-of-camera ROBIT arm during interactions.
  */
 enum class RobotGesture {
     IDLE,
@@ -68,14 +97,14 @@ enum class RobotGesture {
 }
 
 /**
- * Live state for the interactive Dynamic Island robot companion & AI assistant.
+ * Live state for the interactive Robit Island AI companion ("ROBIT").
  */
 data class RobotCompanionState(
     val mood: RobotMood = RobotMood.WATCHING,
     val gesture: RobotGesture = RobotGesture.IDLE,
-    val compactSpeech: String = "Halo! Aku siap bantu",
+    val compactSpeech: String = "Halo! ROBIT siap",
     val isSpeaking: Boolean = false,
-    val fullReply: String = "Halo! Aku asisten robotmu di Dynamic Island. Ketuk wajahku atau tanyakan apa saja!",
+    val fullReply: String = "Halo! Aku ROBIT, asisten robotmu di Robit Island. Ketuk wajahku atau tanyakan apa saja!",
     val lastUserPrompt: String = "",
     val isAiThinking: Boolean = false,
     val aiError: String? = null,
@@ -85,8 +114,7 @@ data class RobotCompanionState(
 
 /**
  * Active incoming notification captured by IslandNotificationListenerService,
- * including optional RemoteInput action for one-tap/inline Replies and whether
- * it represents a system/call activity (for smart landscape orientation behavior).
+ * including optional RemoteInput action for one-tap/inline replies and AI Smart Reply drafts.
  */
 data class IslandNotification(
     val key: String,
@@ -99,7 +127,10 @@ data class IslandNotification(
     val contentIntent: PendingIntent? = null,
     val replyAction: Notification.Action? = null,
     val remoteInput: RemoteInput? = null,
-    val isSystemOrLiveActivity: Boolean = false
+    val isSystemOrLiveActivity: Boolean = false,
+    val aiReplies: List<String> = emptyList(),
+    val isGeneratingAiReplies: Boolean = false,
+    val aiReplyError: String? = null
 ) {
     val supportsQuickReply: Boolean
         get() = replyAction != null && remoteInput != null
@@ -116,8 +147,66 @@ data class IslandMediaState(
     val isPlaying: Boolean,
     val albumArt: Bitmap? = null,
     val appIcon: Drawable? = null,
-    val sessionActivity: PendingIntent? = null
+    val sessionActivity: PendingIntent? = null,
+    val durationMs: Long = 0L,
+    val positionMs: Long = 0L,
+    val accentColor: Int = Color.parseColor("#FF38BDF8")
 )
+
+/**
+ * Live incoming or ongoing phone/VoIP call captured via CATEGORY_CALL notifications.
+ */
+data class IslandCallState(
+    val key: String = "",
+    val packageName: String = "",
+    val appName: String = "",
+    val callerName: String = "",
+    val callStatus: String = "",
+    val isIncoming: Boolean = false,
+    val answerAction: Notification.Action? = null,
+    val declineAction: Notification.Action? = null,
+    val contentIntent: PendingIntent? = null,
+    val callerIcon: Drawable? = null,
+    val startedAtMillis: Long = 0L
+) {
+    val isActive: Boolean
+        get() = key.isNotBlank()
+}
+
+/**
+ * Live turn-by-turn navigation state extracted from Google Maps / navigation notifications.
+ */
+data class IslandNavigationState(
+    val key: String = "",
+    val packageName: String = "",
+    val instruction: String = "",
+    val distanceOrEta: String = "",
+    val maneuverHint: String = "STRAIGHT",
+    val contentIntent: PendingIntent? = null,
+    val navIcon: Drawable? = null
+) {
+    val isActive: Boolean
+        get() = key.isNotBlank()
+}
+
+/**
+ * Live file download / transfer progress extracted from CATEGORY_PROGRESS or EXTRA_PROGRESS.
+ */
+data class IslandDownloadState(
+    val key: String = "",
+    val title: String = "",
+    val progress: Int = 0,
+    val max: Int = 100,
+    val isIndeterminate: Boolean = false,
+    val statusText: String = "",
+    val contentIntent: PendingIntent? = null
+) {
+    val isActive: Boolean
+        get() = key.isNotBlank()
+
+    val percent: Int
+        get() = if (max <= 0) 0 else ((progress * 100f) / max).toInt().coerceIn(0, 100)
+}
 
 /**
  * Live power connection & battery telemetry state.
@@ -141,7 +230,7 @@ data class IslandAccessoryState(
 )
 
 /**
- * Live countdown / Pomodoro timer activity displayed directly inside the Dynamic Island.
+ * Live countdown / Pomodoro timer activity displayed directly inside Robit Island.
  */
 data class IslandTimerState(
     val isActive: Boolean = false,
@@ -164,11 +253,14 @@ data class IslandTimerState(
 }
 
 /**
- * Priority mode rendered inside the Dynamic Island overlay.
+ * Priority mode rendered inside the Robit Island overlay.
  */
 enum class IslandDisplayMode {
     IDLE,
     ROBOT,
+    CALL,
+    NAVIGATION,
+    DOWNLOAD,
     NOTIFICATION,
     MEDIA,
     CHARGING,
@@ -180,10 +272,11 @@ enum class IslandDisplayMode {
 /**
  * Transport control commands dispatched from the overlay to the active MediaController.
  */
-enum class MediaCommand {
-    PLAY_PAUSE,
-    NEXT,
-    PREVIOUS
+sealed class MediaCommand {
+    data object PLAY_PAUSE : MediaCommand()
+    data object NEXT : MediaCommand()
+    data object PREVIOUS : MediaCommand()
+    data class SEEK_TO(val positionMs: Long) : MediaCommand()
 }
 
 /**
@@ -197,6 +290,12 @@ sealed class IslandCommand {
     data object OpenRobotAssistant : IslandCommand()
     data object PatRobot : IslandCommand()
     data class AskRobot(val prompt: String) : IslandCommand()
+    data object RequestVoiceToRobit : IslandCommand()
+    data object CycleActiveActivity : IslandCommand()
+    data class SelectActivityMode(val mode: IslandDisplayMode) : IslandCommand()
+    data object SimulateIncomingCall : IslandCommand()
+    data object SimulateNavigation : IslandCommand()
+    data object SimulateDownload : IslandCommand()
     data object ToggleTorch : IslandCommand()
     data class StartTimer(val durationSeconds: Int, val label: String) : IslandCommand()
     data object ToggleTimerPause : IslandCommand()

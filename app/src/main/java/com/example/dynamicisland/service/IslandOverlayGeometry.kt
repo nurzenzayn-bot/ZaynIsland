@@ -71,23 +71,28 @@ class IslandOverlayGeometry(
 
     fun computeCompactWidthPx(
         settings: IslandSettings,
-        isRobotSpeaking: Boolean = false
+        isRobotSpeaking: Boolean = false,
+        hasSecondaryBadge: Boolean = false
     ): Int {
         return if (isLandscapeMode()) {
             dpToPx(settings.compactHeightDp)
         } else {
-            val baseDp = if (isRobotSpeaking) {
-                maxOf(settings.compactWidthDp, 204)
-            } else {
-                settings.compactWidthDp
+            val baseDp = when {
+                isRobotSpeaking -> maxOf(settings.compactWidthDp, 204)
+                hasSecondaryBadge -> maxOf(settings.compactWidthDp, 152)
+                else -> settings.compactWidthDp
             }
             dpToPx(baseDp)
         }
     }
 
-    fun computeCompactHeightPx(settings: IslandSettings): Int {
+    fun computeCompactHeightPx(
+        settings: IslandSettings,
+        hasSecondaryBadge: Boolean = false
+    ): Int {
         return if (isLandscapeMode()) {
-            dpToPx(settings.compactWidthDp)
+            val baseDp = if (hasSecondaryBadge) maxOf(settings.compactWidthDp, 152) else settings.compactWidthDp
+            dpToPx(baseDp)
         } else {
             dpToPx(settings.compactHeightDp)
         }
@@ -102,12 +107,15 @@ class IslandOverlayGeometry(
         val screenW = context.resources.displayMetrics.widthPixels
         return when {
             isFloatingBanner -> {
-                (screenW * 0.56f).toInt().coerceIn(dpToPx(300), dpToPx(410))
+                (screenW * 0.58f).toInt().coerceIn(dpToPx(308), dpToPx(420))
             }
             isLandscapeMode() -> {
                 val baseDp = when (mode) {
                     IslandDisplayMode.NOTIFICATION -> 212
-                    IslandDisplayMode.MEDIA -> 200
+                    IslandDisplayMode.MEDIA -> 204
+                    IslandDisplayMode.CALL -> 204
+                    IslandDisplayMode.NAVIGATION -> 208
+                    IslandDisplayMode.DOWNLOAD -> 204
                     IslandDisplayMode.CHARGING -> 184
                     IslandDisplayMode.ACCESSORY -> 192
                     IslandDisplayMode.TIMER -> 196
@@ -121,8 +129,8 @@ class IslandOverlayGeometry(
             }
             else -> {
                 val marginPx = dpToPx(24)
-                val maxPillWidth = dpToPx(356)
-                (screenW - marginPx).coerceIn(dpToPx(280), maxPillWidth)
+                val maxPillWidth = dpToPx(360)
+                (screenW - marginPx).coerceIn(dpToPx(284), maxPillWidth)
             }
         }
     }
@@ -132,17 +140,23 @@ class IslandOverlayGeometry(
         hasQuickReplies: Boolean,
         isFloatingBanner: Boolean,
         isUsingAccessibilityLayer: Boolean,
-        settings: IslandSettings
+        settings: IslandSettings,
+        hasSwitcherStrip: Boolean = false,
+        hasMediaSeekbar: Boolean = false
     ): Int {
         val screenH = context.resources.displayMetrics.heightPixels
+        val switcherExtraDp = if (hasSwitcherStrip) 32 else 0
         return when {
             isFloatingBanner -> {
-                dpToPx(if (hasQuickReplies) 204 else 132)
+                dpToPx((if (hasQuickReplies) 208 else 134) + switcherExtraDp)
             }
             isLandscapeMode() -> {
                 val baseDp = when (mode) {
                     IslandDisplayMode.NOTIFICATION -> 228
                     IslandDisplayMode.MEDIA -> 276
+                    IslandDisplayMode.CALL -> 226
+                    IslandDisplayMode.NAVIGATION -> 218
+                    IslandDisplayMode.DOWNLOAD -> 220
                     IslandDisplayMode.CHARGING -> 192
                     IslandDisplayMode.ACCESSORY -> 216
                     IslandDisplayMode.TIMER -> 246
@@ -151,20 +165,23 @@ class IslandOverlayGeometry(
                     IslandDisplayMode.IDLE -> 212
                 }
                 val maxAllowed = (screenH - dpToPx(24)).coerceAtLeast(dpToPx(176))
-                dpToPx(baseDp).coerceAtMost(maxAllowed)
+                dpToPx(baseDp + switcherExtraDp).coerceAtMost(maxAllowed)
             }
             else -> {
                 val baseDp = when (mode) {
-                    IslandDisplayMode.NOTIFICATION -> if (hasQuickReplies) 212 else 140
-                    IslandDisplayMode.MEDIA -> 144
+                    IslandDisplayMode.NOTIFICATION -> if (hasQuickReplies) 216 else 142
+                    IslandDisplayMode.MEDIA -> if (hasMediaSeekbar) 174 else 144
+                    IslandDisplayMode.CALL -> 132
+                    IslandDisplayMode.NAVIGATION -> 130
+                    IslandDisplayMode.DOWNLOAD -> 144
                     IslandDisplayMode.CHARGING -> 98
                     IslandDisplayMode.ACCESSORY -> 96
                     IslandDisplayMode.TIMER -> 144
                     IslandDisplayMode.QUICK_ACTIONS -> 162
-                    IslandDisplayMode.ROBOT -> 228
+                    IslandDisplayMode.ROBOT -> 230
                     IslandDisplayMode.IDLE -> 76
                 }
-                dpToPx(baseDp) + computePortraitPunchHoleTopPaddingPx(isUsingAccessibilityLayer, settings)
+                dpToPx(baseDp + switcherExtraDp) + computePortraitPunchHoleTopPaddingPx(isUsingAccessibilityLayer, settings)
             }
         }
     }

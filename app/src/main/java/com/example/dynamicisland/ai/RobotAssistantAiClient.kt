@@ -31,7 +31,7 @@ data class RobotAiResponse(
 )
 
 /**
- * Gemini-powered assistant brain for the Dynamic Island robot companion ("Nova"),
+ * Gemini-powered assistant brain for the Dynamic Island robot companion ("ROBIT"),
  * using Firebase AI Logic with gemini-4-hydrogen (ThinkingLevel.LOW) and automatic
  * split-timeout failover to gemini-3.5-flash-lite (ThinkingLevel.MINIMAL).
  */
@@ -84,18 +84,37 @@ object RobotAssistantAiClient {
         )
     )
 
+    private val smartReplySchema = Schema.obj(
+        properties = mapOf(
+            "replies" to Schema.array(
+                items = Schema.string(
+                    description = "Opsi balasan chat singkat maksimal 42 karakter, natural dan sopan sesuai konteks pesan"
+                ),
+                description = "Tepat 3 opsi balasan cepat yang berbeda nada (ramah, singkat, informatif)"
+            )
+        )
+    )
+
     private val assistantInstruction: Content = content {
         text(
-            "Kamu adalah Nova, asisten robot mini interaktif yang tinggal di Dynamic Island di sekitar kamera depan HP pengguna. " +
+            "Kamu adalah ROBIT, asisten robot mini interaktif yang tinggal di Robit Island di sekitar kamera depan HP pengguna. " +
                 "Wajahmu ada di kiri kamera dan tanganmu muncul saat berinteraksi di kanan kamera dengan beragam ekspresi gestur (melambai, peace, finger-heart, jempol, sorak, hormat, menunjuk). " +
                 "Berbicaralah dengan gaya ramah, cerdas, ekspresif, dan ringkas dalam Bahasa Indonesia."
         )
     }
 
-    private fun buildConfig(level: ThinkingLevel) = generationConfig {
+    private val smartReplyInstruction: Content = content {
+        text(
+            "Kamu adalah ROBIT, penyusun balasan chat cepat di Robit Island. " +
+                "Buat tepat 3 variasi balasan singkat dan natural (maksimal 42 karakter per opsi) yang langsung siap dikirim ke pengirim pesan. " +
+                "Ikuti bahasa pesan masuk (utamakan Bahasa Indonesia kasual sopan jika pesan berbahasa Indonesia, atau Inggris jika pesan berbahasa Inggris)."
+        )
+    }
+
+    private fun buildConfig(level: ThinkingLevel, schema: Schema = robotResponseSchema) = generationConfig {
         responseMimeType = "application/json"
-        responseSchema = robotResponseSchema
-        maxOutputTokens = 4096
+        responseSchema = schema
+        maxOutputTokens = 2048
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
@@ -104,7 +123,7 @@ object RobotAssistantAiClient {
     private val primaryModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW),
+            generationConfig = buildConfig(ThinkingLevel.LOW, robotResponseSchema),
             systemInstruction = assistantInstruction
         )
     }
@@ -112,8 +131,24 @@ object RobotAssistantAiClient {
     private val fallbackModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildConfig(ThinkingLevel.MINIMAL),
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, robotResponseSchema),
             systemInstruction = assistantInstruction
+        )
+    }
+
+    private val primarySmartReplyModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildConfig(ThinkingLevel.LOW, smartReplySchema),
+            systemInstruction = smartReplyInstruction
+        )
+    }
+
+    private val fallbackSmartReplyModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, smartReplySchema),
+            systemInstruction = smartReplyInstruction
         )
     }
 
@@ -139,7 +174,7 @@ object RobotAssistantAiClient {
 
         val fullPrompt = "Konteks perangkat saat ini: $deviceContextSummary\nPermintaan pengguna: $cleanPrompt"
         return try {
-            val rawJson = runWithFallback { model ->
+            val rawJson = runWithFallback(primaryModel, fallbackModel) { model ->
                 val historySnapshot = synchronized(conversationHistory) {
                     conversationHistory.takeLast(6).toList()
                 }
@@ -155,7 +190,7 @@ object RobotAssistantAiClient {
             }
 
             if (rawJson.isBlank()) {
-                return Result.failure(IllegalStateException("Asisten robot tidak menerima jawaban dari model."))
+                return Result.failure(IllegalStateException("ROBIT tidak menerima jawaban dari model."))
             }
 
             val parsed = parseRobotJson(rawJson)
@@ -168,12 +203,64 @@ object RobotAssistantAiClient {
             }
             Result.success(parsed)
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Robot assistant request timed out after fallback", e)
-            Result.failure(IllegalStateException("Asisten kehabisan waktu merespons. Silakan coba lagi.", e))
+            Log.e(TAG, "ROBIT request timed out after fallback", e)
+            Result.failure(IllegalStateException("ROBIT kehabisan waktu merespons. Silakan coba lagi.", e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Robot assistant failed", e)
+            Log.e(TAG, "ROBIT assistant failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun generateSmartReplies(
+        context: Context?,
+        appName: String,
+        sender: String,
+        messageText: String
+    ): Result<List<String>> {
+        if (context != null && !ensureFirebaseAndAppCheck(context)) {
+            return Result.failure(
+                IllegalStateException("Firebase AI belum terkonfigurasi pada build ini.")
+            )
+        }
+        val cleanMessage = messageText.trim()
+        if (cleanMessage.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Isi pesan kosong."))
+        }
+
+        val prompt = buildString {
+            append("Aplikasi: ${appName.ifBlank { "Chat" }}\n")
+            append("Pengirim: ${sender.ifBlank { "Kontak" }}\n")
+            append("Pesan masuk: $cleanMessage\n")
+            append("Berikan tepat 3 saran balasan cepat siap kirim.")
+        }
+
+        return try {
+            val rawJson = runWithFallback(primarySmartReplyModel, fallbackSmartReplyModel) { model ->
+                val response = model.generateContent(prompt)
+                response.text.orEmpty()
+            }
+            val json = JSONObject(rawJson)
+            val arr = json.optJSONArray("replies")
+            val parsed = mutableListOf<String>()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim().take(48)
+                    if (item.isNotEmpty() && !parsed.contains(item)) {
+                        parsed.add(item)
+                    }
+                }
+            }
+            if (parsed.isEmpty()) {
+                Result.failure(IllegalStateException("Saran balasan kosong dari AI."))
+            } else {
+                Result.success(parsed.take(3))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI Smart Reply generation failed", e)
             Result.failure(e)
         }
     }
@@ -186,8 +273,8 @@ object RobotAssistantAiClient {
             .trim()
             .take(24)
             .ifBlank { "Siap membantu!" }
-        val reply = json.optString("reply", "Aku siap membantu!").trim()
-            .ifBlank { "Aku siap membantu!" }
+        val reply = json.optString("reply", "Aku ROBIT, siap membantu!").trim()
+            .ifBlank { "Aku ROBIT, siap membantu!" }
 
         val mood = RobotMood.entries.firstOrNull { it.name == moodStr } ?: RobotMood.SPEAKING
         val gesture = RobotGesture.entries.firstOrNull { it.name == gestureStr } ?: RobotGesture.WAVE
@@ -215,10 +302,12 @@ object RobotAssistantAiClient {
     }
 
     private suspend fun <T> runWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
@@ -230,6 +319,6 @@ object RobotAssistantAiClient {
             }
             Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 }

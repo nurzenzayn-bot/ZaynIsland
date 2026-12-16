@@ -1,6 +1,6 @@
 {
-  "name": "Dynamic Island",
-  "description": "Floating Dynamic Island overlay for Android 12-15 & HyperOS with live notifications, media controls, charging indicator, and customizable pill geometry.",
+  "name": "Robit Island",
+  "description": "Robit Island floating Dynamic Island overlay for Android 12-15 & HyperOS featuring ROBIT AI assistant, AI smart replies, live calls, navigation, downloads, and customizable AMOLED themes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

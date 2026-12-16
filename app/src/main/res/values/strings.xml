@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Dynamic Island</string>
-    <string name="notification_listener_label">Dynamic Island Notifikasi &amp; Media</string>
+    <string name="app_name">Robit Island</string>
+    <string name="notification_listener_label">Robit Island Notifikasi &amp; Media</string>
 
     <!-- Foreground Service Notification -->
-    <string name="fgs_channel_name">Layanan Dynamic Island</string>
-    <string name="fgs_channel_desc">Menjaga kapsul Dynamic Island tetap aktif di atas aplikasi lain</string>
-    <string name="fgs_notification_title">Dynamic Island Aktif</string>
+    <string name="fgs_channel_name">Layanan Robit Island</string>
+    <string name="fgs_channel_desc">Menjaga kapsul Robit Island tetap aktif di atas aplikasi lain</string>
+    <string name="fgs_notification_title">Robit Island Aktif</string>
     <string name="fgs_notification_text">Kapsul melayang berjalan di latar belakang. Ketuk untuk membuka pengaturan.</string>
     <string name="fgs_action_stop">Nonaktifkan</string>
 
     <!-- Demo Notification Channel -->
     <string name="demo_channel_name">Uji Coba Notifikasi</string>
-    <string name="demo_channel_desc">Saluran untuk menguji tampilan notifikasi masuk pada Dynamic Island</string>
+    <string name="demo_channel_desc">Saluran untuk menguji tampilan notifikasi masuk pada Robit Island</string>
     <string name="demo_notification_title">Pesan Baru</string>
-    <string name="demo_notification_body">Halo! Dynamic Island siap menampilkan notifikasi interaktif di layar Anda.</string>
+    <string name="demo_notification_body">Halo! Meeting desain kita jam 4 sore nanti jadi kan? Kabari kalau sudah siap ya.</string>
 
     <!-- Overlay Content Strings -->
     <string name="island_open_app">Buka</string>
@@ -23,7 +23,7 @@
     <string name="island_fast_charging">Pengisian Cepat</string>
     <string name="island_battery_full">Baterai Penuh</string>
     <string name="island_discharging_title">Daya Terputus</string>
-    <string name="island_idle_title">Dynamic Island</string>
+    <string name="island_idle_title">Robit Island</string>
     <string name="island_idle_subtitle">Siap menangkap notifikasi &amp; media</string>
     <string name="island_no_media_title">Tidak Ada Media</string>
     <string name="island_unknown_artist">Artis Tidak Diketahui</string>
@@ -36,8 +36,8 @@
     <string name="island_cd_collapse">Kecilkan kapsul</string>
 
     <!-- Main UI Strings -->
-    <string name="header_title">Dynamic Island</string>
-    <string name="header_subtitle">Kapsul Interaktif • Android 12–15 &amp; HyperOS</string>
+    <string name="header_title">Robit Island</string>
+    <string name="header_subtitle">Kapsul Interaktif &amp; Asisten ROBIT • Android 12–15</string>
     <string name="master_toggle_title">Aktifkan Overlay Kapsul</string>
     <string name="master_toggle_active">Kapsul aktif melayang di atas semua aplikasi</string>
     <string name="master_toggle_inactive">Aktifkan izin terlebih dahulu untuk memulai</string>
@@ -46,7 +46,7 @@
     <string name="perm_overlay_title">Tampilkan di Atas Aplikasi</string>
     <string name="perm_overlay_desc">Wajib agar kapsul melayang di area kamera depan (SYSTEM_ALERT_WINDOW)</string>
     <string name="perm_notification_title">Akses Notifikasi &amp; Media</string>
-    <string name="perm_notification_desc">Menangkap pesan masuk &amp; kontrol pemutar musik aktif (NotificationListenerService)</string>
+    <string name="perm_notification_desc">Menangkap pesan masuk, panggilan, Maps, unduhan &amp; kontrol musik</string>
     <string name="perm_post_notif_title">Izin Notifikasi Android 13+</string>
     <string name="perm_post_notif_desc">Diperlukan agar layanan latar belakang berjalan stabil tanpa dihentikan sistem</string>
     <string name="perm_granted">Aktif</string>
@@ -66,27 +66,38 @@
     <string name="preset_mini">Kapsul Ringkas</string>
     <string name="action_reset_geometry">Reset Default</string>
 
-    <string name="section_features">Fitur Kapsul</string>
+    <string name="section_features">Fitur &amp; Gaya Kapsul</string>
     <string name="feature_notifications">Notifikasi Masuk Interaktif</string>
-    <string name="feature_notifications_desc">Tampilkan pesan WhatsApp, Telegram, dll. di kapsul</string>
+    <string name="feature_notifications_desc">Tampilkan pesan WhatsApp, Telegram, dll. lengkap dengan AI Smart Reply</string>
     <string name="feature_media">Kontrol Pemutar Musik</string>
-    <string name="feature_media_desc">Judul lagu, artis, &amp; tombol Play/Pause/Next otomatis</string>
+    <string name="feature_media_desc">Judul lagu, artis, seekbar posisi, serta kontrol Play/Pause/Next otomatis</string>
     <string name="feature_charging">Animasi Pengisian Daya</string>
     <string name="feature_charging_desc">Tampilkan status baterai saat charger dicolokkan</string>
     <string name="feature_auto_hide">Sembunyikan Saat Idle</string>
-    <string name="feature_auto_hide_desc">Hanya tampilkan kapsul saat ada aktivitas media, notifikasi, atau charger</string>
+    <string name="feature_auto_hide_desc">Hanya tampilkan kapsul saat ada aktivitas aktif</string>
+    <string name="feature_auto_hide_fullscreen">Auto-Sembunyi Game &amp; Video Layar Penuh</string>
+    <string name="feature_auto_hide_fullscreen_desc">Menyingkirkan kapsul otomatis saat menonton video fullscreen atau bermain game</string>
+    <string name="feature_album_glow">Cahaya Warna Sampul Album</string>
+    <string name="feature_album_glow_desc">Warnai garis tepi kapsul secara dinamis mengikuti sampul lagu</string>
+    <string name="feature_robit_voice">Suara Balasan ROBIT (TTS)</string>
+    <string name="feature_robit_voice_desc">ROBIT membacakan jawabannya dengan suara saat merespons</string>
 
     <string name="section_tester">Uji Coba Langsung</string>
-    <string name="tester_subtitle">Ketuk tombol di bawah untuk menguji animasi spring pada overlay aktif</string>
-    <string name="test_btn_notification">Kirim Notifikasi Tes</string>
+    <string name="tester_subtitle">Ketuk tombol di bawah untuk menguji animasi spring &amp; live activity pada overlay aktif</string>
+    <string name="test_btn_notification">Tes Chat + AI Balas</string>
     <string name="test_btn_charging">Simulasi Charger</string>
     <string name="test_btn_expand">Toggle Melebar</string>
-    <string name="toast_enable_overlay_first">Aktifkan izin Overlay &amp; nyalakan Dynamic Island terlebih dahulu</string>
+    <string name="test_btn_call">Simulasi Telepon</string>
+    <string name="test_btn_nav">Simulasi Maps</string>
+    <string name="test_btn_download">Simulasi Download</string>
+    <string name="toast_enable_overlay_first">Aktifkan izin Overlay &amp; nyalakan Robit Island terlebih dahulu</string>
 
-    <!-- Interactive Quick Reply, Timer & Quick Actions -->
+    <!-- Interactive Quick Reply, AI Smart Reply, Timer & Quick Actions -->
     <string name="quick_reply_ok">Oke 👍 </string>
     <string name="quick_reply_wait">Sebentar ya</string>
     <string name="quick_reply_ready">Siap!</string>
+    <string name="island_ai_reply_btn">AI Balas</string>
+    <string name="island_ai_reply_loading">AI…</string>
     <string name="island_reply_hint">Balas pesan…</string>
     <string name="island_cd_send_reply">Kirim balasan</string>
     <string name="toast_quick_reply_sent">Balasan terkirim</string>
@@ -109,44 +120,59 @@
     <string name="island_cd_vol_down">Kurangi volume media</string>
     <string name="island_cd_vol_up">Tambah volume media</string>
 
+    <!-- Call, Navigation, Download & Switcher Strings -->
+    <string name="island_call_answer">Angkat</string>
+    <string name="island_call_decline">Tolak</string>
+    <string name="island_call_hangup">Tutup</string>
+    <string name="island_call_incoming">Panggilan Masuk</string>
+    <string name="island_cd_call">Ikon panggilan telepon</string>
+    <string name="island_cd_nav">Ikon navigasi Maps</string>
+    <string name="island_cd_download">Ikon unduhan aktif</string>
+    <string name="island_switch_activity">Ganti</string>
+    <string name="island_cd_switch_activity">Beralih ke aktivitas lain</string>
+
     <!-- Interactive Settings UI Additions -->
     <string name="section_live_hub">Aktivitas Langsung &amp; Aksi Cepat</string>
-    <string name="live_hub_subtitle">Mulai timer hitung mundur atau kontrol perangkat langsung di kapsul Dynamic Island</string>
+    <string name="live_hub_subtitle">Mulai timer hitung mundur atau kontrol perangkat langsung di kapsul Robit Island</string>
+    <string name="section_appearance_studio">Tema Mata ROBIT &amp; Gaya Kapsul</string>
+    <string name="appearance_studio_subtitle">Sesuaikan warna visor ROBIT, efek tepi kapsul, dan perilaku layar penuh</string>
     <string name="feature_gestures">Gestur Interaktif Kapsul</string>
-    <string name="feature_gestures_desc">Tekan lama = Aksi Cepat, Geser kiri/kanan = Lewati lagu / Hapus notif, Geser atas = Kecilkan</string>
+    <string name="feature_gestures_desc">Tekan lama = Aksi Cepat, Geser kiri/kanan = Ganti aktivitas / Lewati lagu, Geser atas = Kecilkan</string>
     <string name="feature_drag_mode">Mode Seret Bebas di Layar</string>
     <string name="feature_drag_mode_desc">Geser posisi kapsul langsung dengan jari di layar lalu simpan otomatis</string>
     <string name="test_btn_quick_actions">Buka Aksi Cepat</string>
     <string name="test_btn_timer_1m">Mulai Timer 1m</string>
 
     <!-- Accessibility Above-Status-Bar Overlay -->
-    <string name="accessibility_service_label">Dynamic Island (Di Atas Status Bar)</string>
-    <string name="accessibility_service_desc">Digunakan khusus agar kapsul Dynamic Island tampil di atas ikon jam/sinyal status bar dan tetap mudah disentuh di area punch-hole. Tidak membaca isi layar Anda.</string>
+    <string name="accessibility_service_label">Robit Island (Di Atas Status Bar)</string>
+    <string name="accessibility_service_desc">Digunakan khusus agar kapsul Robit Island tampil di atas ikon jam/sinyal status bar, tetap mudah disentuh di punch-hole, serta mendeteksi mode layar penuh untuk auto-sembunyi.</string>
     <string name="perm_accessibility_title">Tampil di Atas Status Bar (Disarankan)</string>
-    <string name="perm_accessibility_desc">Mengatasi kapsul tertutup jam/sinyal &amp; sulit disentuh saat kecil pada Android 12–15 &amp; HyperOS</string>
+    <string name="perm_accessibility_desc">Mengatasi kapsul tertutup jam/sinyal &amp; mendukung auto-hide game/video layar penuh</string>
     <string name="preset_below_statusbar">Bawah Status Bar</string>
 
     <!-- AMOLED Anti-Burn-In & Audio Accessory -->
     <string name="feature_amoled_burn_in">Proteksi Anti Burn-In AMOLED</string>
-    <string name="feature_amoled_burn_in_desc">Geser piksel kapsul secara halus &amp; redupkan garis tepi saat idle untuk melindungi layar OLED</string>
+    <string name="feature_amoled_burn_in_desc">Geser piksel kapsul secara halus &amp; redupkan ikon saat idle sambil menjaga hitam pekat OLED</string>
     <string name="island_accessory_connected">Perangkat Audio Terhubung</string>
     <string name="island_cd_accessory">Ikon perangkat audio</string>
 
-    <!-- Interactive Robot Companion & AI Assistant -->
-    <string name="feature_robot_companion">Asisten Robot Interaktif</string>
-    <string name="feature_robot_companion_desc">Wajah robot memantau di kiri kamera &amp; tangan melambai plus ucapan di kanan kamera</string>
-    <string name="robot_assistant_name">Nova • Asisten Robot</string>
-    <string name="robot_prompt_hint">Tanya asisten robot…</string>
-    <string name="robot_cd_face">Wajah robot asisten</string>
-    <string name="robot_cd_arm">Tangan robot melambai</string>
-    <string name="robot_cd_send">Kirim pertanyaan ke robot</string>
+    <!-- Interactive ROBIT Companion & AI Assistant -->
+    <string name="feature_robot_companion">Asisten Robot ROBIT</string>
+    <string name="feature_robot_companion_desc">Wajah ROBIT memantau di kiri kamera &amp; tangan animasi muncul saat berinteraksi</string>
+    <string name="robot_assistant_name">ROBIT • Asisten Robot</string>
+    <string name="robot_prompt_hint">Tanya ROBIT…</string>
+    <string name="robot_cd_face">Wajah asisten robot ROBIT</string>
+    <string name="robot_cd_arm">Tangan animasi ROBIT</string>
+    <string name="robot_cd_send">Kirim pertanyaan ke ROBIT</string>
+    <string name="robot_cd_mic">Bicara ke ROBIT dengan suara</string>
     <string name="robot_chip_greet">Sapa</string>
     <string name="robot_chip_status">Cek HP</string>
     <string name="robot_chip_focus">Tips Fokus</string>
     <string name="robot_btn_hub">Aksi Cepat</string>
-    <string name="robot_section_title">Asisten Robot Kamera</string>
-    <string name="robot_section_subtitle">Ketuk wajah robot untuk berinteraksi atau ajukan pertanyaan langsung lewat AI</string>
-    <string name="robot_btn_pat">Elus Robot</string>
-    <string name="robot_btn_wave">Lambai &amp; Sapa</string>
+    <string name="robot_section_title">ROBIT • Asisten Kamera</string>
+    <string name="robot_section_subtitle">Ketuk wajah ROBIT, ucapkan perintah suara, atau ajukan pertanyaan langsung lewat Gemini AI</string>
+    <string name="robot_btn_pat">Elus ROBIT</string>
+    <string name="robot_btn_wave">Sapa ROBIT</string>
     <string name="robot_btn_open_overlay">Buka di Kapsul</string>
+    <string name="robot_btn_voice">Bicara</string>
 </resources>

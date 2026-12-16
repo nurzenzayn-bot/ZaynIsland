@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -29,28 +30,35 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.dynamicisland.ai.RobitVoiceCaptureActivity
 import com.example.dynamicisland.ai.RobotCompanionCoordinator
 import com.example.dynamicisland.ai.ensureFirebaseAndAppCheck
 import com.example.dynamicisland.animation.IslandSpringAnimator
 import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
+import com.example.dynamicisland.model.CapsuleBorderStyle
 import com.example.dynamicisland.model.IslandAccessoryState
 import com.example.dynamicisland.model.IslandBatteryState
+import com.example.dynamicisland.model.IslandCallState
 import com.example.dynamicisland.model.IslandCommand
 import com.example.dynamicisland.model.IslandDisplayMode
+import com.example.dynamicisland.model.IslandDownloadState
 import com.example.dynamicisland.model.IslandMediaState
+import com.example.dynamicisland.model.IslandNavigationState
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
@@ -118,6 +126,7 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var compactEqualizer: EqualizerView
     private lateinit var compactRightText: TextView
     private lateinit var compactUnreadDot: View
+    private lateinit var compactSecondaryBadge: ImageView
 
     // Landscape compact vertical slots
     private lateinit var compactLandTopIcon: ImageView
@@ -126,6 +135,13 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var compactLandEqualizer: EqualizerView
     private lateinit var compactLandBottomText: TextView
     private lateinit var compactLandUnreadDot: View
+    private lateinit var compactLandSecondaryBadge: ImageView
+
+    // Multi-Activity Switcher Strip
+    private lateinit var layoutActivitySwitcher: View
+    private lateinit var tvSwitcherPrimary: TextView
+    private lateinit var tvSwitcherSecondary: TextView
+    private lateinit var btnSwitcherCycle: ImageButton
 
     // Horizontal expanded panels (Portrait & Landscape Floating Banner)
     private lateinit var notificationPanel: View
@@ -136,6 +152,9 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var quickActionsPanel: View
     private lateinit var robotPanel: View
     private lateinit var idlePanel: View
+    private lateinit var callPanel: View
+    private lateinit var navigationPanel: View
+    private lateinit var downloadPanel: View
 
     // Landscape vertical expanded panels
     private lateinit var vertNotifPanel: View
@@ -146,8 +165,11 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var vertQuickActionsPanel: View
     private lateinit var vertRobotPanel: View
     private lateinit var vertIdlePanel: View
+    private lateinit var vertCallPanel: View
+    private lateinit var vertNavigationPanel: View
+    private lateinit var vertDownloadPanel: View
 
-    // Notification + Quick Reply views
+    // Notification + Quick Reply + AI Reply views
     private lateinit var ivNotifAppIcon: ImageView
     private lateinit var tvNotifSender: TextView
     private lateinit var tvNotifTime: TextView
@@ -157,6 +179,7 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var chipReplyWait: TextView
     private lateinit var chipReplyReady: TextView
     private lateinit var etNotifReply: ReplyEditText
+    private lateinit var btnNotifAiReply: TextView
     private lateinit var btnNotifReplySend: ImageButton
     private lateinit var btnNotifOpen: View
     private lateinit var btnNotifDismiss: View
@@ -175,6 +198,10 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var tvMediaTitle: TextView
     private lateinit var tvMediaArtist: TextView
     private lateinit var expandedEqualizer: EqualizerView
+    private lateinit var layoutMediaSeekbar: View
+    private lateinit var tvMediaElapsed: TextView
+    private lateinit var seekbarMediaProgress: SeekBar
+    private lateinit var tvMediaDuration: TextView
     private lateinit var btnMediaPrev: ImageButton
     private lateinit var btnMediaPlayPause: ImageButton
     private lateinit var btnMediaNext: ImageButton
@@ -272,6 +299,7 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var chipRobotFocus: TextView
     private lateinit var btnRobotHub: TextView
     private lateinit var etRobotPrompt: ReplyEditText
+    private lateinit var btnRobotMic: ImageButton
     private lateinit var btnRobotSend: ImageButton
 
     private lateinit var vertRobotFace: RobotFaceView
@@ -281,24 +309,67 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var btnVertRobotHub: TextView
     private lateinit var btnVertRobotCollapse: ImageButton
 
+    // Live Call views (Horizontal + Vertical)
+    private lateinit var ivCallIcon: ImageView
+    private lateinit var tvCallCallerName: TextView
+    private lateinit var tvCallStatus: TextView
+    private lateinit var btnCallCollapse: ImageButton
+    private lateinit var btnCallAnswer: TextView
+    private lateinit var btnCallDecline: TextView
+    private lateinit var tvVertCallName: TextView
+    private lateinit var tvVertCallStatus: TextView
+    private lateinit var btnVertCallAnswer: TextView
+    private lateinit var btnVertCallDecline: TextView
+
+    // Live Maps Navigation views (Horizontal + Vertical)
+    private lateinit var ivNavIcon: ImageView
+    private lateinit var tvNavInstruction: TextView
+    private lateinit var tvNavEta: TextView
+    private lateinit var btnNavCollapse: ImageButton
+    private lateinit var btnNavOpen: View
+    private lateinit var btnNavDismiss: View
+    private lateinit var tvVertNavInstruction: TextView
+    private lateinit var tvVertNavEta: TextView
+    private lateinit var btnVertNavOpen: View
+    private lateinit var btnVertNavDismiss: View
+
+    // Live Download views (Horizontal + Vertical)
+    private lateinit var tvDownloadTitle: TextView
+    private lateinit var tvDownloadStatus: TextView
+    private lateinit var tvDownloadPercent: TextView
+    private lateinit var btnDownloadCollapse: ImageButton
+    private lateinit var progressDownload: ProgressBar
+    private lateinit var btnDownloadOpen: View
+    private lateinit var btnDownloadDismiss: View
+    private lateinit var tvVertDownloadTitle: TextView
+    private lateinit var tvVertDownloadPercent: TextView
+    private lateinit var progressVertDownload: ProgressBar
+    private lateinit var btnVertDownloadOpen: View
+    private lateinit var btnVertDownloadDismiss: View
+
     private var isExpanded = false
     private var isQuickActionsOpen = false
     private var isRobotAssistantOpen = false
     private var isComposingReply = false
     private var isComposingRobotPrompt = false
+    private var isSeekingMedia = false
     private var isWindowFocusable = false
     private var isShowingFloatingBanner = false
     private var isDraggingPosition = false
     private var currentMode = IslandDisplayMode.IDLE
     private var lastNotificationKey: String? = null
+    private var lastCallKey: String? = null
     private var lastChargingTimestamp: Long = 0L
     private var lastAccessoryTimestamp: Long = 0L
+    private var displayedMediaPositionMs: Long = 0L
     private var burnInStepIndex = 0
     private var ambientCycleStep = 0
 
     private var autoDismissNotificationJob: Job? = null
     private var autoDismissChargingJob: Job? = null
     private var autoDismissAccessoryJob: Job? = null
+    private var mediaProgressTickerJob: Job? = null
+    private var simulatedDownloadJob: Job? = null
     private var longPressJob: Job? = null
     private var antiBurnInLoopJob: Job? = null
     private var robotAmbientJob: Job? = null
@@ -393,8 +464,25 @@ class DynamicIslandOverlayService : Service() {
         springAnimator.cancelAll()
         updateTouchCatcherPadding()
 
+        val activeLiveModes = computeActiveLiveModes(
+            settings = preferencesRepository.settings.value,
+            call = IslandStateBus.activeCall.value,
+            navigation = IslandStateBus.activeNavigation.value,
+            download = IslandStateBus.activeDownload.value,
+            notification = IslandStateBus.activeNotification.value,
+            timer = IslandStateBus.timerState.value,
+            media = IslandStateBus.activeMedia.value
+        )
+        val hasSecondaryBadge = activeLiveModes.size >= 2
+        val hasSwitcherStrip = hasSecondaryBadge && currentMode !in listOf(
+            IslandDisplayMode.QUICK_ACTIONS,
+            IslandDisplayMode.CHARGING,
+            IslandDisplayMode.ACCESSORY
+        )
+
         if (isExpanded) {
             val notif = IslandStateBus.activeNotification.value
+            val media = IslandStateBus.activeMedia.value
             val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
             isShowingFloatingBanner = floatingBanner
             applyExpandedPadding(floatingBanner)
@@ -417,7 +505,9 @@ class DynamicIslandOverlayService : Service() {
                 hasQuickReplies = notif?.supportsQuickReply == true,
                 isFloatingBanner = floatingBanner,
                 isUsingAccessibilityLayer = isUsingAccessibilityLayer,
-                settings = settings
+                settings = settings,
+                hasSwitcherStrip = hasSwitcherStrip,
+                hasMediaSeekbar = (media?.durationMs ?: 0L) > 0L
             )
             val radius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
             pillContainer.layoutParams = pillContainer.layoutParams.apply {
@@ -445,9 +535,17 @@ class DynamicIslandOverlayService : Service() {
             )
             val compactW = geometry.computeCompactWidthPx(
                 settings = settings,
-                isRobotSpeaking = shouldWidenCompactForRobot(currentMode, IslandStateBus.robotState.value, IslandStateBus.isTorchOn.value)
+                isRobotSpeaking = shouldWidenCompactForRobot(
+                    currentMode,
+                    IslandStateBus.robotState.value,
+                    IslandStateBus.isTorchOn.value
+                ),
+                hasSecondaryBadge = hasSecondaryBadge
             )
-            val compactH = geometry.computeCompactHeightPx(settings)
+            val compactH = geometry.computeCompactHeightPx(
+                settings = settings,
+                hasSecondaryBadge = hasSecondaryBadge
+            )
             pillContainer.layoutParams = pillContainer.layoutParams.apply {
                 width = compactW
                 height = compactH
@@ -460,11 +558,14 @@ class DynamicIslandOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        DynamicIslandAccessibilityService.onWindowStateChangedCallback = null
         IslandStateBus.setOverlayRunning(false)
         longPressJob?.cancel()
         autoDismissNotificationJob?.cancel()
         autoDismissChargingJob?.cancel()
         autoDismissAccessoryJob?.cancel()
+        mediaProgressTickerJob?.cancel()
+        simulatedDownloadJob?.cancel()
         antiBurnInLoopJob?.cancel()
         robotAmbientJob?.cancel()
         idleDimJob?.cancel()
@@ -604,6 +705,7 @@ class DynamicIslandOverlayService : Service() {
         }
 
         windowParams = params
+        installFullscreenInsetsMonitor(root)
         try {
             targetWindowManager.addView(root, params)
         } catch (_: Exception) {
@@ -625,6 +727,31 @@ class DynamicIslandOverlayService : Service() {
                 windowParams = null
             }
         }
+    }
+
+    private fun installFullscreenInsetsMonitor(root: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            root.setOnApplyWindowInsetsListener { _, insets ->
+                updateFullscreenFromInsets(insets)
+                insets
+            }
+            DynamicIslandAccessibilityService.onWindowStateChangedCallback = {
+                serviceScope.launch {
+                    overlayRootView?.rootWindowInsets?.let { updateFullscreenFromInsets(it) }
+                }
+            }
+        }
+    }
+
+    private fun updateFullscreenFromInsets(insets: WindowInsets) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val statusBarHeight = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        if (statusBarHeight <= 0) {
+            IslandStateBus.setFullscreenAppActive(false)
+            return
+        }
+        val statusBarVisible = insets.isVisible(WindowInsets.Type.statusBars())
+        IslandStateBus.setFullscreenAppActive(!statusBarVisible)
     }
 
     private fun detachOverlayWindow() {
@@ -680,6 +807,7 @@ class DynamicIslandOverlayService : Service() {
         compactEqualizer = root.findViewById(R.id.compact_equalizer)
         compactRightText = root.findViewById(R.id.compact_right_text)
         compactUnreadDot = root.findViewById(R.id.compact_unread_dot)
+        compactSecondaryBadge = root.findViewById(R.id.compact_secondary_badge)
 
         compactLandTopIcon = root.findViewById(R.id.compact_land_top_icon)
         compactLandRobotFace = root.findViewById(R.id.compact_land_robot_face)
@@ -687,6 +815,12 @@ class DynamicIslandOverlayService : Service() {
         compactLandEqualizer = root.findViewById(R.id.compact_land_equalizer)
         compactLandBottomText = root.findViewById(R.id.compact_land_bottom_text)
         compactLandUnreadDot = root.findViewById(R.id.compact_land_unread_dot)
+        compactLandSecondaryBadge = root.findViewById(R.id.compact_land_secondary_badge)
+
+        layoutActivitySwitcher = root.findViewById(R.id.layout_activity_switcher)
+        tvSwitcherPrimary = root.findViewById(R.id.tv_switcher_primary)
+        tvSwitcherSecondary = root.findViewById(R.id.tv_switcher_secondary)
+        btnSwitcherCycle = root.findViewById(R.id.btn_switcher_cycle)
 
         notificationPanel = root.findViewById(R.id.expanded_notification_panel)
         mediaPanel = root.findViewById(R.id.expanded_media_panel)
@@ -696,6 +830,9 @@ class DynamicIslandOverlayService : Service() {
         quickActionsPanel = root.findViewById(R.id.expanded_quick_actions_panel)
         robotPanel = root.findViewById(R.id.expanded_robot_panel)
         idlePanel = root.findViewById(R.id.expanded_idle_panel)
+        callPanel = root.findViewById(R.id.expanded_call_panel)
+        navigationPanel = root.findViewById(R.id.expanded_navigation_panel)
+        downloadPanel = root.findViewById(R.id.expanded_download_panel)
 
         vertNotifPanel = root.findViewById(R.id.vert_notif_panel)
         vertMediaPanel = root.findViewById(R.id.vert_media_panel)
@@ -705,6 +842,9 @@ class DynamicIslandOverlayService : Service() {
         vertQuickActionsPanel = root.findViewById(R.id.vert_quick_actions_panel)
         vertRobotPanel = root.findViewById(R.id.vert_robot_panel)
         vertIdlePanel = root.findViewById(R.id.vert_idle_panel)
+        vertCallPanel = root.findViewById(R.id.vert_call_panel)
+        vertNavigationPanel = root.findViewById(R.id.vert_navigation_panel)
+        vertDownloadPanel = root.findViewById(R.id.vert_download_panel)
 
         ivNotifAppIcon = root.findViewById(R.id.iv_notif_app_icon)
         tvNotifSender = root.findViewById(R.id.tv_notif_sender)
@@ -715,6 +855,7 @@ class DynamicIslandOverlayService : Service() {
         chipReplyWait = root.findViewById(R.id.chip_reply_wait)
         chipReplyReady = root.findViewById(R.id.chip_reply_ready)
         etNotifReply = root.findViewById(R.id.et_notif_reply)
+        btnNotifAiReply = root.findViewById(R.id.btn_notif_ai_reply)
         btnNotifReplySend = root.findViewById(R.id.btn_notif_reply_send)
         btnNotifOpen = root.findViewById(R.id.btn_notif_open)
         btnNotifDismiss = root.findViewById(R.id.btn_notif_dismiss)
@@ -731,6 +872,10 @@ class DynamicIslandOverlayService : Service() {
         tvMediaTitle = root.findViewById(R.id.tv_media_title)
         tvMediaArtist = root.findViewById(R.id.tv_media_artist)
         expandedEqualizer = root.findViewById(R.id.expanded_equalizer)
+        layoutMediaSeekbar = root.findViewById(R.id.layout_media_seekbar)
+        tvMediaElapsed = root.findViewById(R.id.tv_media_elapsed)
+        seekbarMediaProgress = root.findViewById(R.id.seekbar_media_progress)
+        tvMediaDuration = root.findViewById(R.id.tv_media_duration)
         btnMediaPrev = root.findViewById(R.id.btn_media_prev)
         btnMediaPlayPause = root.findViewById(R.id.btn_media_play_pause)
         btnMediaNext = root.findViewById(R.id.btn_media_next)
@@ -818,6 +963,7 @@ class DynamicIslandOverlayService : Service() {
         chipRobotFocus = root.findViewById(R.id.chip_robot_focus)
         btnRobotHub = root.findViewById(R.id.btn_robot_hub)
         etRobotPrompt = root.findViewById(R.id.et_robot_prompt)
+        btnRobotMic = root.findViewById(R.id.btn_robot_mic)
         btnRobotSend = root.findViewById(R.id.btn_robot_send)
 
         vertRobotFace = root.findViewById(R.id.vert_robot_face)
@@ -826,6 +972,41 @@ class DynamicIslandOverlayService : Service() {
         btnVertRobotGreet = root.findViewById(R.id.btn_vert_robot_greet)
         btnVertRobotHub = root.findViewById(R.id.btn_vert_robot_hub)
         btnVertRobotCollapse = root.findViewById(R.id.btn_vert_robot_collapse)
+
+        ivCallIcon = root.findViewById(R.id.iv_call_icon)
+        tvCallCallerName = root.findViewById(R.id.tv_call_caller_name)
+        tvCallStatus = root.findViewById(R.id.tv_call_status)
+        btnCallCollapse = root.findViewById(R.id.btn_call_collapse)
+        btnCallAnswer = root.findViewById(R.id.btn_call_answer)
+        btnCallDecline = root.findViewById(R.id.btn_call_decline)
+        tvVertCallName = root.findViewById(R.id.tv_vert_call_name)
+        tvVertCallStatus = root.findViewById(R.id.tv_vert_call_status)
+        btnVertCallAnswer = root.findViewById(R.id.btn_vert_call_answer)
+        btnVertCallDecline = root.findViewById(R.id.btn_vert_call_decline)
+
+        ivNavIcon = root.findViewById(R.id.iv_nav_icon)
+        tvNavInstruction = root.findViewById(R.id.tv_nav_instruction)
+        tvNavEta = root.findViewById(R.id.tv_nav_eta)
+        btnNavCollapse = root.findViewById(R.id.btn_nav_collapse)
+        btnNavOpen = root.findViewById(R.id.btn_nav_open)
+        btnNavDismiss = root.findViewById(R.id.btn_nav_dismiss)
+        tvVertNavInstruction = root.findViewById(R.id.tv_vert_nav_instruction)
+        tvVertNavEta = root.findViewById(R.id.tv_vert_nav_eta)
+        btnVertNavOpen = root.findViewById(R.id.btn_vert_nav_open)
+        btnVertNavDismiss = root.findViewById(R.id.btn_vert_nav_dismiss)
+
+        tvDownloadTitle = root.findViewById(R.id.tv_download_title)
+        tvDownloadStatus = root.findViewById(R.id.tv_download_status)
+        tvDownloadPercent = root.findViewById(R.id.tv_download_percent)
+        btnDownloadCollapse = root.findViewById(R.id.btn_download_collapse)
+        progressDownload = root.findViewById(R.id.progress_download)
+        btnDownloadOpen = root.findViewById(R.id.btn_download_open)
+        btnDownloadDismiss = root.findViewById(R.id.btn_download_dismiss)
+        tvVertDownloadTitle = root.findViewById(R.id.tv_vert_download_title)
+        tvVertDownloadPercent = root.findViewById(R.id.tv_vert_download_percent)
+        progressVertDownload = root.findViewById(R.id.progress_vert_download)
+        btnVertDownloadOpen = root.findViewById(R.id.btn_vert_download_open)
+        btnVertDownloadDismiss = root.findViewById(R.id.btn_vert_download_dismiss)
     }
 
     private fun wireInteractions(root: View) {
@@ -903,12 +1084,28 @@ class DynamicIslandOverlayService : Service() {
                 false
             }
         }
+        btnNotifAiReply.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val notif = IslandStateBus.activeNotification.value ?: return@setOnClickListener
+            autoDismissNotificationJob?.cancel()
+            RobotCompanionCoordinator.requestSmartRepliesForNotification(notif)
+        }
         btnNotifReplySend.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             submitInlineReply()
         }
 
-        // Media transport actions (Horizontal + Vertical)
+        // Multi-Activity Switcher actions
+        val cycleActivityHandler: (View) -> Unit = {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            cyclePreferredLiveMode()
+        }
+        tvSwitcherSecondary.setOnClickListener(cycleActivityHandler)
+        btnSwitcherCycle.setOnClickListener(cycleActivityHandler)
+        compactSecondaryBadge.setOnClickListener(cycleActivityHandler)
+        compactLandSecondaryBadge.setOnClickListener(cycleActivityHandler)
+
+        // Media transport & SeekBar actions (Horizontal + Vertical)
         val openMediaHandler: (View) -> Unit = {
             IslandStateBus.activeMedia.value?.let { launchMediaApp(it) }
             collapsePill()
@@ -931,11 +1128,97 @@ class DynamicIslandOverlayService : Service() {
         btnMediaNext.setOnClickListener(nextMediaHandler)
         btnMediaCollapse.setOnClickListener { collapsePill() }
 
+        seekbarMediaProgress.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val duration = IslandStateBus.activeMedia.value?.durationMs ?: 0L
+                if (duration > 0L) {
+                    val targetPos = (duration * progress) / 1000L
+                    tvMediaElapsed.text = formatDurationMs(targetPos)
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                isSeekingMedia = true
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val duration = IslandStateBus.activeMedia.value?.durationMs ?: 0L
+                val progress = seekBar?.progress ?: 0
+                isSeekingMedia = false
+                if (duration > 0L) {
+                    val targetPos = (duration * progress) / 1000L
+                    displayedMediaPositionMs = targetPos
+                    IslandStateBus.sendMediaCommand(MediaCommand.SEEK_TO(targetPos))
+                }
+            }
+        })
+
         vertMediaHeaderClickable.setOnClickListener(openMediaHandler)
         btnVertMediaPrev.setOnClickListener(prevMediaHandler)
         btnVertMediaPlayPause.setOnClickListener(playPauseMediaHandler)
         btnVertMediaNext.setOnClickListener(nextMediaHandler)
         btnVertMediaCollapse.setOnClickListener { collapsePill() }
+
+        // Incoming / Ongoing Call actions (Horizontal + Vertical)
+        val answerCallHandler: (View) -> Unit = {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val call = IslandStateBus.activeCall.value
+            if (!interactiveController.triggerNotificationAction(call.answerAction)) {
+                interactiveController.openPendingIntent(call.contentIntent)
+            }
+            collapsePill()
+        }
+        val declineCallHandler: (View) -> Unit = {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val call = IslandStateBus.activeCall.value
+            if (!interactiveController.triggerNotificationAction(call.declineAction)) {
+                IslandStateBus.requestDismissNotification(call.key)
+            } else {
+                IslandStateBus.clearCall(call.key)
+            }
+            collapsePill()
+        }
+        btnCallAnswer.setOnClickListener(answerCallHandler)
+        btnCallDecline.setOnClickListener(declineCallHandler)
+        btnCallCollapse.setOnClickListener { collapsePill() }
+        btnVertCallAnswer.setOnClickListener(answerCallHandler)
+        btnVertCallDecline.setOnClickListener(declineCallHandler)
+
+        // Live Maps Navigation actions (Horizontal + Vertical)
+        val openNavHandler: (View) -> Unit = {
+            val nav = IslandStateBus.activeNavigation.value
+            interactiveController.openPendingIntent(nav.contentIntent)
+            collapsePill()
+        }
+        val dismissNavHandler: (View) -> Unit = {
+            val nav = IslandStateBus.activeNavigation.value
+            IslandStateBus.requestDismissNotification(nav.key)
+            collapsePill()
+        }
+        btnNavOpen.setOnClickListener(openNavHandler)
+        btnNavDismiss.setOnClickListener(dismissNavHandler)
+        btnNavCollapse.setOnClickListener { collapsePill() }
+        btnVertNavOpen.setOnClickListener(openNavHandler)
+        btnVertNavDismiss.setOnClickListener(dismissNavHandler)
+
+        // Live Download progress actions (Horizontal + Vertical)
+        val openDownloadHandler: (View) -> Unit = {
+            val download = IslandStateBus.activeDownload.value
+            interactiveController.openPendingIntent(download.contentIntent)
+            collapsePill()
+        }
+        val dismissDownloadHandler: (View) -> Unit = {
+            val download = IslandStateBus.activeDownload.value
+            simulatedDownloadJob?.cancel()
+            IslandStateBus.requestDismissNotification(download.key)
+            collapsePill()
+        }
+        btnDownloadOpen.setOnClickListener(openDownloadHandler)
+        btnDownloadDismiss.setOnClickListener(dismissDownloadHandler)
+        btnDownloadCollapse.setOnClickListener { collapsePill() }
+        btnVertDownloadOpen.setOnClickListener(openDownloadHandler)
+        btnVertDownloadDismiss.setOnClickListener(dismissDownloadHandler)
 
         // Audio Accessory collapse
         btnAccessoryCollapse.setOnClickListener { collapsePill() }
@@ -1012,7 +1295,7 @@ class DynamicIslandOverlayService : Service() {
         }
         btnVertIdleSettings.setOnClickListener { openMainSettingsActivity() }
 
-        // Interactive Robot Companion & AI Assistant controls
+        // Interactive ROBIT Companion & AI Assistant controls
         val patRobotHandler: (View) -> Unit = {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             RobotCompanionCoordinator.patRobot()
@@ -1077,6 +1360,11 @@ class DynamicIslandOverlayService : Service() {
             } else {
                 false
             }
+        }
+        btnRobotMic.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            exitRobotComposeMode(clearText = false)
+            RobitVoiceCaptureActivity.launch(this)
         }
         btnRobotSend.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1239,6 +1527,15 @@ class DynamicIslandOverlayService : Service() {
 
     private fun handleHorizontalSwipe(view: View, swipedRight: Boolean) {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        val liveModes = computeActiveLiveModes(
+            settings = preferencesRepository.settings.value,
+            call = IslandStateBus.activeCall.value,
+            navigation = IslandStateBus.activeNavigation.value,
+            download = IslandStateBus.activeDownload.value,
+            notification = IslandStateBus.activeNotification.value,
+            timer = IslandStateBus.timerState.value,
+            media = IslandStateBus.activeMedia.value
+        )
         when (currentMode) {
             IslandDisplayMode.NOTIFICATION -> {
                 IslandStateBus.activeNotification.value?.let { notif ->
@@ -1259,7 +1556,13 @@ class DynamicIslandOverlayService : Service() {
             }
 
             else -> {
-                if (isExpanded) collapsePill() else openQuickActionsHub()
+                if (liveModes.size >= 2) {
+                    cyclePreferredLiveMode()
+                } else if (isExpanded) {
+                    collapsePill()
+                } else {
+                    openQuickActionsHub()
+                }
             }
         }
     }
@@ -1279,6 +1582,9 @@ class DynamicIslandOverlayService : Service() {
                 if (!settings.amoledAntiBurnInEnabled) {
                     wakeUpFromAntiBurnIn(resetTranslation = true)
                 }
+                if (!settings.robitVoiceEnabled) {
+                    RobotCompanionCoordinator.stopSpeakingVoice()
+                }
             }
         }
 
@@ -1291,17 +1597,7 @@ class DynamicIslandOverlayService : Service() {
                 IslandStateBus.batteryState,
                 IslandStateBus.timerState
             ) { settings, notification, media, battery, timer ->
-                OverlayRenderSnapshot(
-                    settings = settings,
-                    notification = notification,
-                    media = media,
-                    battery = battery,
-                    accessory = IslandStateBus.accessoryState.value,
-                    timer = timer,
-                    robot = IslandStateBus.robotState.value,
-                    isTorchOn = IslandStateBus.isTorchOn.value,
-                    volumePercent = IslandStateBus.mediaVolumePercent.value
-                )
+                PrimaryOverlayState(settings, notification, media, battery, timer)
             }
 
             val secondaryFlow = combine(
@@ -1313,12 +1609,32 @@ class DynamicIslandOverlayService : Service() {
                 SecondaryOverlayState(accessory, torch, vol, robot)
             }
 
-            combine(primaryFlow, secondaryFlow) { snapshot, sec ->
-                snapshot.copy(
+            val activityFlow = combine(
+                IslandStateBus.activeCall,
+                IslandStateBus.activeNavigation,
+                IslandStateBus.activeDownload,
+                IslandStateBus.preferredLiveMode,
+                IslandStateBus.isFullscreenAppActive
+            ) { call, nav, download, preferredMode, isFullscreen ->
+                ActivityOverlayState(call, nav, download, preferredMode, isFullscreen)
+            }
+
+            combine(primaryFlow, secondaryFlow, activityFlow) { primary, sec, act ->
+                OverlayRenderSnapshot(
+                    settings = primary.settings,
+                    notification = primary.notification,
+                    media = primary.media,
+                    battery = primary.battery,
                     accessory = sec.accessory,
+                    timer = primary.timer,
+                    robot = sec.robot,
                     isTorchOn = sec.isTorchOn,
                     volumePercent = sec.volumePercent,
-                    robot = sec.robot
+                    call = act.call,
+                    navigation = act.navigation,
+                    download = act.download,
+                    preferredLiveMode = act.preferredLiveMode,
+                    isFullscreen = act.isFullscreen
                 )
             }.collectLatest { snapshot ->
                 renderSnapshot(snapshot)
@@ -1360,6 +1676,18 @@ class DynamicIslandOverlayService : Service() {
                         wakeUpFromAntiBurnIn(resetTranslation = false)
                         RobotCompanionCoordinator.askRobot(command.prompt)
                     }
+                    IslandCommand.RequestVoiceToRobit -> {
+                        RobitVoiceCaptureActivity.launch(this@DynamicIslandOverlayService)
+                    }
+                    IslandCommand.CycleActiveActivity -> cyclePreferredLiveMode()
+                    is IslandCommand.SelectActivityMode -> {
+                        IslandStateBus.setPreferredLiveMode(command.mode)
+                        currentMode = command.mode
+                        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
+                    }
+                    IslandCommand.SimulateIncomingCall -> startSimulatedCall()
+                    IslandCommand.SimulateNavigation -> startSimulatedNavigation()
+                    IslandCommand.SimulateDownload -> startSimulatedDownload()
                     IslandCommand.ToggleTorch -> {
                         interactiveController.toggleTorch()
                         springAnimator.animatePulseBounce(pillContainer)
@@ -1368,6 +1696,7 @@ class DynamicIslandOverlayService : Service() {
                         isQuickActionsOpen = false
                         isRobotAssistantOpen = false
                         interactiveController.startTimer(command.durationSeconds, command.label)
+                        IslandStateBus.setPreferredLiveMode(IslandDisplayMode.TIMER)
                         currentMode = IslandDisplayMode.TIMER
                         expandPill()
                         springAnimator.animatePulseBounce(pillContainer)
@@ -1392,15 +1721,29 @@ class DynamicIslandOverlayService : Service() {
         val accessory = snapshot.accessory
         val timer = snapshot.timer
         val robot = snapshot.robot
+        val call = snapshot.call
+        val navigation = snapshot.navigation
+        val download = snapshot.download
 
+        val liveModes = computeActiveLiveModes(
+            settings = settings,
+            call = call,
+            navigation = navigation,
+            download = download,
+            notification = notification,
+            timer = timer,
+            media = media
+        )
+        val hasSecondaryBadge = liveModes.size >= 2
+
+        val preferred = snapshot.preferredLiveMode
         val nextMode = when {
             isQuickActionsOpen && isExpanded -> IslandDisplayMode.QUICK_ACTIONS
             isRobotAssistantOpen && isExpanded -> IslandDisplayMode.ROBOT
             settings.showChargingIndicator && battery.isTransientBannerActive -> IslandDisplayMode.CHARGING
             accessory.isTransientBannerActive -> IslandDisplayMode.ACCESSORY
-            settings.showNotifications && notification != null -> IslandDisplayMode.NOTIFICATION
-            timer.isActive -> IslandDisplayMode.TIMER
-            settings.showMediaControls && media != null -> IslandDisplayMode.MEDIA
+            preferred != null && preferred in liveModes -> preferred
+            liveModes.isNotEmpty() -> liveModes.first()
             settings.robotCompanionEnabled -> IslandDisplayMode.ROBOT
             else -> IslandDisplayMode.IDLE
         }
@@ -1411,15 +1754,27 @@ class DynamicIslandOverlayService : Service() {
         val hasAnyLiveBadge = (nextMode != IslandDisplayMode.IDLE && nextMode != IslandDisplayMode.ROBOT) ||
             snapshot.isTorchOn ||
             (nextMode == IslandDisplayMode.ROBOT && (robot.isSpeaking || robot.isAiThinking))
-        val shouldBeVisible = !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded)
+
+        val hiddenByFullscreen = settings.autoHideFullscreenEnabled &&
+            snapshot.isFullscreen &&
+            !isExpanded &&
+            nextMode != IslandDisplayMode.CALL
+
+        val shouldBeVisible = !hiddenByFullscreen && !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded)
         overlayRootView?.visibility = if (shouldBeVisible) View.VISIBLE else View.GONE
+
+        applyVisualTheme(settings, nextMode, media)
 
         val batteryPrefix = if (battery.isCharging) "Mengisi" else "Baterai"
         val idleSummary = "$batteryPrefix ${battery.level}% • Tahan: Hub"
         tvIdleBatteryInfo.text = idleSummary
         tvVertIdleBattery.text = "$batteryPrefix ${battery.level}%"
         bindQuickActionsViews(battery, snapshot.isTorchOn, snapshot.volumePercent)
-        bindRobotExpandedViews(robot, battery)
+        bindRobotExpandedViews(robot, battery, settings)
+
+        val secondaryMode = liveModes.firstOrNull { it != nextMode }
+        bindCompactSecondaryBadge(secondaryMode, settings.robotThemeColor.colorInt)
+        bindActivitySwitcherStrip(nextMode, secondaryMode, liveModes, snapshot)
 
         when (nextMode) {
             IslandDisplayMode.QUICK_ACTIONS -> bindCompactTorchOrIdle(snapshot.isTorchOn)
@@ -1428,9 +1783,15 @@ class DynamicIslandOverlayService : Service() {
                 if (snapshot.isTorchOn) {
                     bindCompactTorchOrIdle(true)
                 } else {
-                    bindRobotCompactViews(robot)
+                    bindRobotCompactViews(robot, settings)
                 }
             }
+
+            IslandDisplayMode.CALL -> bindCallViews(call)
+
+            IslandDisplayMode.NAVIGATION -> bindNavigationViews(navigation)
+
+            IslandDisplayMode.DOWNLOAD -> bindDownloadViews(download)
 
             IslandDisplayMode.CHARGING -> {
                 bindChargingViews(battery)
@@ -1454,7 +1815,7 @@ class DynamicIslandOverlayService : Service() {
 
             IslandDisplayMode.NOTIFICATION -> {
                 if (notification != null) {
-                    bindNotificationViews(notification)
+                    bindNotificationViews(notification, settings.robotThemeColor.colorInt)
                     if (notification.key != lastNotificationKey) {
                         lastNotificationKey = notification.key
                         if (!isExpanded) {
@@ -1474,11 +1835,22 @@ class DynamicIslandOverlayService : Service() {
 
             IslandDisplayMode.MEDIA -> {
                 if (media != null) {
-                    bindMediaViews(media)
+                    bindMediaViews(media, settings)
                 }
             }
 
             IslandDisplayMode.IDLE -> bindCompactTorchOrIdle(snapshot.isTorchOn)
+        }
+
+        if (nextMode != IslandDisplayMode.MEDIA) {
+            mediaProgressTickerJob?.cancel()
+            mediaProgressTickerJob = null
+        }
+
+        if (nextMode == IslandDisplayMode.CALL && call.isIncoming && call.key != lastCallKey) {
+            lastCallKey = call.key
+            if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
+            springAnimator.animatePulseBounce(pillContainer)
         }
 
         if (isExpanded) {
@@ -1493,9 +1865,10 @@ class DynamicIslandOverlayService : Service() {
             if (!geometry.isLandscapeMode() && !isDraggingPosition) {
                 val targetW = geometry.computeCompactWidthPx(
                     settings = settings,
-                    isRobotSpeaking = shouldWidenCompactForRobot(nextMode, robot, snapshot.isTorchOn)
+                    isRobotSpeaking = shouldWidenCompactForRobot(nextMode, robot, snapshot.isTorchOn),
+                    hasSecondaryBadge = hasSecondaryBadge
                 )
-                val targetH = geometry.computeCompactHeightPx(settings)
+                val targetH = geometry.computeCompactHeightPx(settings, hasSecondaryBadge)
                 if (pillContainer.layoutParams?.width != targetW || pillContainer.layoutParams?.height != targetH) {
                     springAnimator.animateCompactSize(pillContainer, pillBackground, targetW, targetH)
                 }
@@ -1516,7 +1889,405 @@ class DynamicIslandOverlayService : Service() {
         }
     }
 
-    private fun bindNotificationViews(notification: IslandNotification) {
+    private fun computeActiveLiveModes(
+        settings: IslandSettings,
+        call: IslandCallState,
+        navigation: IslandNavigationState,
+        download: IslandDownloadState,
+        notification: IslandNotification?,
+        timer: IslandTimerState,
+        media: IslandMediaState?
+    ): List<IslandDisplayMode> {
+        return buildList {
+            if (call.isActive) add(IslandDisplayMode.CALL)
+            if (navigation.isActive) add(IslandDisplayMode.NAVIGATION)
+            if (download.isActive) add(IslandDisplayMode.DOWNLOAD)
+            if (settings.showNotifications && notification != null) add(IslandDisplayMode.NOTIFICATION)
+            if (timer.isActive) add(IslandDisplayMode.TIMER)
+            if (settings.showMediaControls && media != null) add(IslandDisplayMode.MEDIA)
+        }
+    }
+
+    private fun cyclePreferredLiveMode() {
+        val settings = preferencesRepository.settings.value
+        val liveModes = computeActiveLiveModes(
+            settings = settings,
+            call = IslandStateBus.activeCall.value,
+            navigation = IslandStateBus.activeNavigation.value,
+            download = IslandStateBus.activeDownload.value,
+            notification = IslandStateBus.activeNotification.value,
+            timer = IslandStateBus.timerState.value,
+            media = IslandStateBus.activeMedia.value
+        )
+        if (liveModes.size < 2) return
+        val currentIdx = liveModes.indexOf(currentMode).let { if (it < 0) 0 else it }
+        val next = liveModes[(currentIdx + 1) % liveModes.size]
+        IslandStateBus.setPreferredLiveMode(next)
+        currentMode = next
+        if (isExpanded) {
+            updateExpandedGeometryForCurrentMode()
+        } else {
+            springAnimator.animatePulseBounce(pillContainer)
+        }
+    }
+
+    private fun applyVisualTheme(
+        settings: IslandSettings,
+        mode: IslandDisplayMode,
+        media: IslandMediaState?
+    ) {
+        val eyeColor = settings.robotThemeColor.colorInt
+        compactRobotFace.setAccentColor(eyeColor)
+        compactLandRobotFace.setAccentColor(eyeColor)
+        expandedRobotFace.setAccentColor(eyeColor)
+        vertRobotFace.setAccentColor(eyeColor)
+        compactRobotArm.setAccentColor(eyeColor)
+        compactLandRobotArm.setAccentColor(eyeColor)
+        expandedRobotArm.setAccentColor(eyeColor)
+        vertRobotArm.setAccentColor(eyeColor)
+
+        val bg = pillBackground ?: return
+        bg.setColor(Color.BLACK)
+        val strokeColor = computeCapsuleStrokeColor(settings, mode, media, dimmed = isIdleDimmed)
+        val strokeWidthDp = if ((settings.albumGlowEnabled && mode == IslandDisplayMode.MEDIA && media != null) ||
+            settings.capsuleBorderStyle == CapsuleBorderStyle.NEON_ACCENT
+        ) {
+            2
+        } else {
+            1
+        }
+        bg.setStroke(geometry.dpToPx(strokeWidthDp), strokeColor)
+    }
+
+    private fun computeCapsuleStrokeColor(
+        settings: IslandSettings,
+        mode: IslandDisplayMode,
+        media: IslandMediaState?,
+        dimmed: Boolean
+    ): Int {
+        if (settings.albumGlowEnabled && mode == IslandDisplayMode.MEDIA && media != null) {
+            return withAlpha(media.accentColor, if (dimmed) 0x55 else 0xCC)
+        }
+        return when (settings.capsuleBorderStyle) {
+            CapsuleBorderStyle.PURE_STEALTH -> Color.TRANSPARENT
+            CapsuleBorderStyle.NEON_ACCENT -> withAlpha(
+                settings.robotThemeColor.colorInt,
+                if (dimmed) 0x44 else 0xB8
+            )
+            CapsuleBorderStyle.SUBTLE_WHITE -> Color.parseColor(if (dimmed) "#12FFFFFF" else "#30FFFFFF")
+        }
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(
+            alpha.coerceIn(0, 255),
+            Color.red(color),
+            Color.green(color),
+            Color.blue(color)
+        )
+    }
+
+    private fun bindCompactSecondaryBadge(secondaryMode: IslandDisplayMode?, accentColor: Int) {
+        if (secondaryMode == null) {
+            compactSecondaryBadge.visibility = View.GONE
+            compactLandSecondaryBadge.visibility = View.GONE
+            return
+        }
+        val iconRes = when (secondaryMode) {
+            IslandDisplayMode.CALL -> R.drawable.ic_island_call
+            IslandDisplayMode.NAVIGATION -> R.drawable.ic_island_nav
+            IslandDisplayMode.DOWNLOAD -> R.drawable.ic_island_download
+            IslandDisplayMode.NOTIFICATION -> R.drawable.ic_island_bell
+            IslandDisplayMode.TIMER -> R.drawable.ic_island_timer
+            IslandDisplayMode.MEDIA -> R.drawable.ic_island_music
+            else -> R.drawable.ic_island_status
+        }
+        compactSecondaryBadge.visibility = View.VISIBLE
+        compactSecondaryBadge.setImageResource(iconRes)
+        compactSecondaryBadge.imageTintList = ColorStateList.valueOf(accentColor)
+
+        compactLandSecondaryBadge.visibility = View.VISIBLE
+        compactLandSecondaryBadge.setImageResource(iconRes)
+        compactLandSecondaryBadge.imageTintList = ColorStateList.valueOf(accentColor)
+    }
+
+    private fun bindActivitySwitcherStrip(
+        activeMode: IslandDisplayMode,
+        secondaryMode: IslandDisplayMode?,
+        liveModes: List<IslandDisplayMode>,
+        snapshot: OverlayRenderSnapshot
+    ) {
+        val showSwitcher = liveModes.size >= 2 && activeMode !in listOf(
+            IslandDisplayMode.QUICK_ACTIONS,
+            IslandDisplayMode.CHARGING,
+            IslandDisplayMode.ACCESSORY
+        )
+        if (!showSwitcher || secondaryMode == null) {
+            layoutActivitySwitcher.visibility = View.GONE
+            return
+        }
+        layoutActivitySwitcher.visibility = View.VISIBLE
+        tvSwitcherPrimary.text = formatActivityChipLabel(activeMode, snapshot)
+        tvSwitcherSecondary.text = formatActivityChipLabel(secondaryMode, snapshot)
+    }
+
+    private fun formatActivityChipLabel(
+        mode: IslandDisplayMode,
+        snapshot: OverlayRenderSnapshot
+    ): String {
+        return when (mode) {
+            IslandDisplayMode.CALL -> "Telepon • ${snapshot.call.callerName.ifBlank { "Aktif" }}"
+            IslandDisplayMode.NAVIGATION -> "Maps • ${snapshot.navigation.distanceOrEta.ifBlank { "Rute" }}"
+            IslandDisplayMode.DOWNLOAD -> "Unduhan ${snapshot.download.percent}%"
+            IslandDisplayMode.NOTIFICATION -> "Pesan • ${snapshot.notification?.appName.orEmpty()}"
+            IslandDisplayMode.TIMER -> "Timer ${snapshot.timer.formattedRemaining}"
+            IslandDisplayMode.MEDIA -> "Musik • ${snapshot.media?.title?.take(14).orEmpty()}"
+            else -> "Aktivitas"
+        }
+    }
+
+    private fun bindCallViews(call: IslandCallState) {
+        hideCompactRobotViews()
+        val callGreen = Color.parseColor("#FF34D399")
+        compactLeftIcon.visibility = View.VISIBLE
+        if (call.callerIcon != null) {
+            compactLeftIcon.setImageDrawable(call.callerIcon)
+            ivCallIcon.setImageDrawable(call.callerIcon)
+        } else {
+            compactLeftIcon.setImageResource(R.drawable.ic_island_call)
+            ivCallIcon.setImageResource(R.drawable.ic_island_call)
+        }
+        compactEqualizer.visibility = View.GONE
+        compactEqualizer.setPlaying(false)
+        compactRightText.visibility = View.VISIBLE
+        compactRightText.setTextColor(callGreen)
+        compactRightText.text = if (call.isIncoming) "CALL" else "ON"
+        compactUnreadDot.visibility = View.GONE
+
+        compactLandTopIcon.visibility = View.VISIBLE
+        if (call.callerIcon != null) {
+            compactLandTopIcon.setImageDrawable(call.callerIcon)
+        } else {
+            compactLandTopIcon.setImageResource(R.drawable.ic_island_call)
+        }
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.VISIBLE
+        compactLandBottomText.setTextColor(callGreen)
+        compactLandBottomText.text = if (call.isIncoming) "CALL" else "ON"
+        compactLandUnreadDot.visibility = View.GONE
+
+        val caller = call.callerName.ifBlank { getString(R.string.island_call_incoming) }
+        val status = buildString {
+            append(call.callStatus.ifBlank { getString(R.string.island_call_incoming) })
+            if (call.appName.isNotBlank()) {
+                append(" • ${call.appName}")
+            }
+        }
+        tvCallCallerName.text = caller
+        tvCallStatus.text = status
+        tvVertCallName.text = caller
+        tvVertCallStatus.text = status
+
+        val showAnswer = call.isIncoming && (call.answerAction != null || call.contentIntent != null)
+        btnCallAnswer.visibility = if (showAnswer) View.VISIBLE else View.GONE
+        btnVertCallAnswer.visibility = if (showAnswer) View.VISIBLE else View.GONE
+
+        val declineLabel = if (call.isIncoming) {
+            getString(R.string.island_call_decline)
+        } else {
+            getString(R.string.island_call_hangup)
+        }
+        btnCallDecline.text = declineLabel
+        btnVertCallDecline.text = declineLabel
+    }
+
+    private fun bindNavigationViews(nav: IslandNavigationState) {
+        hideCompactRobotViews()
+        val navCyan = Color.parseColor("#FF38BDF8")
+        val shortDistance = nav.distanceOrEta.substringBefore("•").trim().take(8).ifBlank { "MAPS" }
+
+        compactLeftIcon.visibility = View.VISIBLE
+        if (nav.navIcon != null) {
+            compactLeftIcon.setImageDrawable(nav.navIcon)
+            ivNavIcon.setImageDrawable(nav.navIcon)
+        } else {
+            compactLeftIcon.setImageResource(R.drawable.ic_island_nav)
+            ivNavIcon.setImageResource(R.drawable.ic_island_nav)
+        }
+        compactEqualizer.visibility = View.GONE
+        compactEqualizer.setPlaying(false)
+        compactRightText.visibility = View.VISIBLE
+        compactRightText.setTextColor(navCyan)
+        compactRightText.text = shortDistance
+        compactUnreadDot.visibility = View.GONE
+
+        compactLandTopIcon.visibility = View.VISIBLE
+        if (nav.navIcon != null) {
+            compactLandTopIcon.setImageDrawable(nav.navIcon)
+        } else {
+            compactLandTopIcon.setImageResource(R.drawable.ic_island_nav)
+        }
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.VISIBLE
+        compactLandBottomText.setTextColor(navCyan)
+        compactLandBottomText.text = shortDistance
+        compactLandUnreadDot.visibility = View.GONE
+
+        val instruction = nav.instruction.ifBlank { "Navigasi Aktif" }
+        val eta = nav.distanceOrEta.ifBlank { "Ikuti petunjuk arah" }
+        tvNavInstruction.text = instruction
+        tvNavEta.text = eta
+        tvVertNavInstruction.text = instruction
+        tvVertNavEta.text = eta
+    }
+
+    private fun bindDownloadViews(download: IslandDownloadState) {
+        hideCompactRobotViews()
+        val dlViolet = Color.parseColor("#FFA78BFA")
+        val pctLabel = if (download.isIndeterminate) "…" else "${download.percent}%"
+
+        compactLeftIcon.visibility = View.VISIBLE
+        compactLeftIcon.setImageResource(R.drawable.ic_island_download)
+        compactEqualizer.visibility = View.GONE
+        compactEqualizer.setPlaying(false)
+        compactRightText.visibility = View.VISIBLE
+        compactRightText.setTextColor(dlViolet)
+        compactRightText.text = pctLabel
+        compactUnreadDot.visibility = View.GONE
+
+        compactLandTopIcon.visibility = View.VISIBLE
+        compactLandTopIcon.setImageResource(R.drawable.ic_island_download)
+        compactLandEqualizer.visibility = View.GONE
+        compactLandEqualizer.setPlaying(false)
+        compactLandBottomText.visibility = View.VISIBLE
+        compactLandBottomText.setTextColor(dlViolet)
+        compactLandBottomText.text = pctLabel
+        compactLandUnreadDot.visibility = View.GONE
+
+        tvDownloadTitle.text = download.title.ifBlank { "Mengunduh File" }
+        tvDownloadStatus.text = download.statusText.ifBlank { "Aktivitas Langsung • Unduhan" }
+        tvDownloadPercent.text = pctLabel
+        progressDownload.isIndeterminate = download.isIndeterminate
+        progressDownload.progress = download.percent
+
+        tvVertDownloadTitle.text = download.title.ifBlank { "Mengunduh File" }
+        tvVertDownloadPercent.text = pctLabel
+        progressVertDownload.isIndeterminate = download.isIndeterminate
+        progressVertDownload.progress = download.percent
+    }
+
+    private fun startSimulatedCall() {
+        isQuickActionsOpen = false
+        isRobotAssistantOpen = false
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            401,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val demoCall = IslandCallState(
+            key = "sim_call_${System.currentTimeMillis()}",
+            packageName = packageName,
+            appName = "Telepon Demo",
+            callerName = "Raka Pratama",
+            callStatus = getString(R.string.island_call_incoming),
+            isIncoming = true,
+            contentIntent = pi,
+            startedAtMillis = System.currentTimeMillis()
+        )
+        IslandStateBus.postCall(demoCall)
+        IslandStateBus.setPreferredLiveMode(IslandDisplayMode.CALL)
+        currentMode = IslandDisplayMode.CALL
+        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
+        springAnimator.animatePulseBounce(pillContainer)
+    }
+
+    private fun startSimulatedNavigation() {
+        isQuickActionsOpen = false
+        isRobotAssistantOpen = false
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            402,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        IslandStateBus.postNavigation(
+            IslandNavigationState(
+                key = "sim_nav_${System.currentTimeMillis()}",
+                packageName = "com.google.android.apps.maps",
+                instruction = "250 m lagi belok kanan ke Jl. Sudirman",
+                distanceOrEta = "12 mnt (4.8 km) • Tiba 16:40",
+                maneuverHint = "RIGHT",
+                contentIntent = pi
+            )
+        )
+        IslandStateBus.setPreferredLiveMode(IslandDisplayMode.NAVIGATION)
+        currentMode = IslandDisplayMode.NAVIGATION
+        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
+        springAnimator.animatePulseBounce(pillContainer)
+    }
+
+    private fun startSimulatedDownload() {
+        isQuickActionsOpen = false
+        isRobotAssistantOpen = false
+        simulatedDownloadJob?.cancel()
+        val key = "sim_dl_${System.currentTimeMillis()}"
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            403,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        IslandStateBus.postDownload(
+            IslandDownloadState(
+                key = key,
+                title = "Robit-Island-Assets.zip",
+                progress = 15,
+                max = 100,
+                isIndeterminate = false,
+                statusText = "Mengunduh 2.4 MB/dtk…",
+                contentIntent = pi
+            )
+        )
+        IslandStateBus.setPreferredLiveMode(IslandDisplayMode.DOWNLOAD)
+        currentMode = IslandDisplayMode.DOWNLOAD
+        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
+
+        simulatedDownloadJob = serviceScope.launch {
+            var pct = 15
+            while (pct < 100) {
+                delay(700L)
+                pct = (pct + 17).coerceAtMost(100)
+                if (IslandStateBus.activeDownload.value.key != key) return@launch
+                IslandStateBus.postDownload(
+                    IslandDownloadState(
+                        key = key,
+                        title = "Robit-Island-Assets.zip",
+                        progress = pct,
+                        max = 100,
+                        isIndeterminate = false,
+                        statusText = if (pct >= 100) "Unduhan selesai!" else "Mengunduh $pct%…",
+                        contentIntent = pi
+                    )
+                )
+            }
+            delay(2500L)
+            IslandStateBus.clearDownload(key)
+        }
+    }
+
+    private fun bindNotificationViews(notification: IslandNotification, accentColor: Int) {
         hideCompactRobotViews()
         compactLeftIcon.visibility = View.VISIBLE
         compactLandTopIcon.visibility = View.VISIBLE
@@ -1561,6 +2332,32 @@ class DynamicIslandOverlayService : Service() {
         tvVertNotifMessage.text = bodyLine
 
         layoutQuickReplies.visibility = if (notification.supportsQuickReply) View.VISIBLE else View.GONE
+        if (notification.supportsQuickReply) {
+            val aiReplies = notification.aiReplies
+            val chips = listOf(chipReplyOk, chipReplyWait, chipReplyReady)
+            val fallbackLabels = listOf(
+                getString(R.string.quick_reply_ok),
+                getString(R.string.quick_reply_wait),
+                getString(R.string.quick_reply_ready)
+            )
+            chips.forEachIndexed { idx, chipView ->
+                chipView.text = aiReplies.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: fallbackLabels[idx]
+                chipView.setTextColor(accentColor)
+            }
+
+            if (notification.isGeneratingAiReplies) {
+                btnNotifAiReply.text = getString(R.string.island_ai_reply_loading)
+                btnNotifAiReply.isEnabled = false
+                btnNotifAiReply.alpha = 0.65f
+            } else {
+                btnNotifAiReply.text = getString(R.string.island_ai_reply_btn)
+                btnNotifAiReply.isEnabled = true
+                btnNotifAiReply.alpha = 1f
+            }
+            btnNotifAiReply.setTextColor(accentColor)
+            etNotifReply.hint = notification.aiReplyError?.take(34) ?: getString(R.string.island_reply_hint)
+        }
+
         if (!notification.supportsQuickReply && isComposingReply) {
             exitReplyComposeMode(clearText = true)
         } else if (notification.key != lastNotificationKey && !isComposingReply && ::etNotifReply.isInitialized) {
@@ -1568,7 +2365,7 @@ class DynamicIslandOverlayService : Service() {
         }
     }
 
-    private fun bindMediaViews(media: IslandMediaState) {
+    private fun bindMediaViews(media: IslandMediaState, settings: IslandSettings) {
         hideCompactRobotViews()
         compactLeftIcon.visibility = View.VISIBLE
         compactLandTopIcon.visibility = View.VISIBLE
@@ -1616,6 +2413,62 @@ class DynamicIslandOverlayService : Service() {
         tvVertMediaArtist.text = artistText
         vertMediaEqualizer.setPlaying(media.isPlaying)
         btnVertMediaPlayPause.setImageResource(playPauseRes)
+
+        val seekAccent = if (settings.albumGlowEnabled) media.accentColor else settings.robotThemeColor.colorInt
+        if (media.durationMs > 0L) {
+            layoutMediaSeekbar.visibility = View.VISIBLE
+            displayedMediaPositionMs = media.positionMs.coerceIn(0L, media.durationMs)
+            updateMediaSeekbarUi(displayedMediaPositionMs, media.durationMs, seekAccent)
+            startOrStopMediaTicker(media)
+        } else {
+            layoutMediaSeekbar.visibility = View.GONE
+            mediaProgressTickerJob?.cancel()
+            mediaProgressTickerJob = null
+        }
+    }
+
+    private fun updateMediaSeekbarUi(positionMs: Long, durationMs: Long, accentColor: Int) {
+        if (!::seekbarMediaProgress.isInitialized || isSeekingMedia) return
+        val safeDur = durationMs.coerceAtLeast(1L)
+        val safePos = positionMs.coerceIn(0L, safeDur)
+        val progress = ((safePos * 1000L) / safeDur).toInt().coerceIn(0, 1000)
+        seekbarMediaProgress.progress = progress
+        seekbarMediaProgress.progressTintList = ColorStateList.valueOf(accentColor)
+        tvMediaElapsed.text = formatDurationMs(safePos)
+        tvMediaDuration.text = formatDurationMs(safeDur)
+    }
+
+    private fun startOrStopMediaTicker(media: IslandMediaState) {
+        mediaProgressTickerJob?.cancel()
+        if (!media.isPlaying || media.durationMs <= 0L) {
+            mediaProgressTickerJob = null
+            return
+        }
+        val accent = if (preferencesRepository.settings.value.albumGlowEnabled) {
+            media.accentColor
+        } else {
+            preferencesRepository.settings.value.robotThemeColor.colorInt
+        }
+        mediaProgressTickerJob = serviceScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val latest = IslandStateBus.activeMedia.value ?: break
+                if (!latest.isPlaying || latest.durationMs <= 0L || currentMode != IslandDisplayMode.MEDIA) break
+                if (!isSeekingMedia) {
+                    displayedMediaPositionMs = (displayedMediaPositionMs + 1000L).coerceAtMost(latest.durationMs)
+                    if (isExpanded) {
+                        updateMediaSeekbarUi(displayedMediaPositionMs, latest.durationMs, accent)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun formatDurationMs(ms: Long): String {
+        val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        return String.format("%02d:%02d", minutes, seconds)
     }
 
     private fun bindChargingViews(battery: IslandBatteryState) {
@@ -1802,7 +2655,7 @@ class DynamicIslandOverlayService : Service() {
             robot.compactSpeech.isNotBlank()
     }
 
-    private fun bindRobotCompactViews(robot: RobotCompanionState) {
+    private fun bindRobotCompactViews(robot: RobotCompanionState, settings: IslandSettings) {
         compactLeftIcon.visibility = View.GONE
         compactEqualizer.visibility = View.GONE
         compactEqualizer.setPlaying(false)
@@ -1818,8 +2671,10 @@ class DynamicIslandOverlayService : Service() {
         val hasActiveGesture = robot.gesture != RobotGesture.IDLE
 
         compactRobotFace.visibility = View.VISIBLE
+        compactRobotFace.setAccentColor(settings.robotThemeColor.colorInt)
         compactRobotFace.setMood(robot.mood, robot.isSpeaking)
         compactRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
+        compactRobotArm.setAccentColor(settings.robotThemeColor.colorInt)
         compactRobotArm.setGesture(robot.gesture)
 
         if ((robot.isSpeaking || robot.isAiThinking) && robot.compactSpeech.isNotBlank()) {
@@ -1830,18 +2685,28 @@ class DynamicIslandOverlayService : Service() {
         }
 
         compactLandRobotFace.visibility = View.VISIBLE
+        compactLandRobotFace.setAccentColor(settings.robotThemeColor.colorInt)
         compactLandRobotFace.setMood(robot.mood, robot.isSpeaking)
         compactLandRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
+        compactLandRobotArm.setAccentColor(settings.robotThemeColor.colorInt)
         compactLandRobotArm.setGesture(robot.gesture)
     }
 
-    private fun bindRobotExpandedViews(robot: RobotCompanionState, battery: IslandBatteryState) {
+    private fun bindRobotExpandedViews(
+        robot: RobotCompanionState,
+        battery: IslandBatteryState,
+        settings: IslandSettings
+    ) {
         val hasActiveGesture = robot.gesture != RobotGesture.IDLE
+        expandedRobotFace.setAccentColor(settings.robotThemeColor.colorInt)
         expandedRobotFace.setMood(robot.mood, robot.isSpeaking)
         expandedRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
+        expandedRobotArm.setAccentColor(settings.robotThemeColor.colorInt)
         expandedRobotArm.setGesture(robot.gesture)
+        vertRobotFace.setAccentColor(settings.robotThemeColor.colorInt)
         vertRobotFace.setMood(robot.mood, robot.isSpeaking)
         vertRobotArm.visibility = if (hasActiveGesture) View.VISIBLE else View.GONE
+        vertRobotArm.setAccentColor(settings.robotThemeColor.colorInt)
         vertRobotArm.setGesture(robot.gesture)
 
         val statusLabel = when {
@@ -1852,9 +2717,10 @@ class DynamicIslandOverlayService : Service() {
             else -> "Memantau • Baterai ${battery.level}%"
         }
         tvRobotStatus.text = statusLabel
+        tvRobotStatus.setTextColor(settings.robotThemeColor.colorInt)
 
         val displayMessage = when {
-            robot.isAiThinking -> "Nova sedang memikirkan jawaban…"
+            robot.isAiThinking -> "ROBIT sedang memikirkan jawaban…"
             robot.aiError != null -> "Maaf: ${robot.aiError}"
             else -> robot.fullReply
         }
@@ -1921,6 +2787,9 @@ class DynamicIslandOverlayService : Service() {
             quickActionsPanel.visibility = View.GONE
             robotPanel.visibility = View.GONE
             idlePanel.visibility = View.GONE
+            callPanel.visibility = View.GONE
+            navigationPanel.visibility = View.GONE
+            downloadPanel.visibility = View.GONE
 
             verticalExpandedLayout.visibility = View.VISIBLE
             vertNotifPanel.visibility = if (mode == IslandDisplayMode.NOTIFICATION) View.VISIBLE else View.GONE
@@ -1931,6 +2800,9 @@ class DynamicIslandOverlayService : Service() {
             vertQuickActionsPanel.visibility = if (mode == IslandDisplayMode.QUICK_ACTIONS) View.VISIBLE else View.GONE
             vertRobotPanel.visibility = if (mode == IslandDisplayMode.ROBOT) View.VISIBLE else View.GONE
             vertIdlePanel.visibility = if (mode == IslandDisplayMode.IDLE) View.VISIBLE else View.GONE
+            vertCallPanel.visibility = if (mode == IslandDisplayMode.CALL) View.VISIBLE else View.GONE
+            vertNavigationPanel.visibility = if (mode == IslandDisplayMode.NAVIGATION) View.VISIBLE else View.GONE
+            vertDownloadPanel.visibility = if (mode == IslandDisplayMode.DOWNLOAD) View.VISIBLE else View.GONE
         } else {
             verticalExpandedLayout.visibility = View.GONE
             notificationPanel.visibility = if (mode == IslandDisplayMode.NOTIFICATION) View.VISIBLE else View.GONE
@@ -1941,6 +2813,9 @@ class DynamicIslandOverlayService : Service() {
             quickActionsPanel.visibility = if (mode == IslandDisplayMode.QUICK_ACTIONS) View.VISIBLE else View.GONE
             robotPanel.visibility = if (mode == IslandDisplayMode.ROBOT) View.VISIBLE else View.GONE
             idlePanel.visibility = if (mode == IslandDisplayMode.IDLE) View.VISIBLE else View.GONE
+            callPanel.visibility = if (mode == IslandDisplayMode.CALL) View.VISIBLE else View.GONE
+            navigationPanel.visibility = if (mode == IslandDisplayMode.NAVIGATION) View.VISIBLE else View.GONE
+            downloadPanel.visibility = if (mode == IslandDisplayMode.DOWNLOAD) View.VISIBLE else View.GONE
         }
     }
 
@@ -1949,7 +2824,9 @@ class DynamicIslandOverlayService : Service() {
         val params = windowParams ?: return
         val settings = preferencesRepository.settings.value
         val notif = IslandStateBus.activeNotification.value
+        val media = IslandStateBus.activeMedia.value
         val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
+        val hasSwitcherStrip = layoutActivitySwitcher.visibility == View.VISIBLE
 
         wakeUpFromAntiBurnIn(resetTranslation = true)
         isExpanded = true
@@ -1979,7 +2856,9 @@ class DynamicIslandOverlayService : Service() {
             hasQuickReplies = notif?.supportsQuickReply == true,
             isFloatingBanner = floatingBanner,
             isUsingAccessibilityLayer = isUsingAccessibilityLayer,
-            settings = settings
+            settings = settings,
+            hasSwitcherStrip = hasSwitcherStrip,
+            hasMediaSeekbar = (media?.durationMs ?: 0L) > 0L
         )
         val targetRadius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
 
@@ -2029,12 +2908,24 @@ class DynamicIslandOverlayService : Service() {
         val settings = preferencesRepository.settings.value
         val robot = IslandStateBus.robotState.value
         val torchOn = IslandStateBus.isTorchOn.value
-        val collapsedMode = if (settings.robotCompanionEnabled) IslandDisplayMode.ROBOT else IslandDisplayMode.IDLE
+        val liveModes = computeActiveLiveModes(
+            settings = settings,
+            call = IslandStateBus.activeCall.value,
+            navigation = IslandStateBus.activeNavigation.value,
+            download = IslandStateBus.activeDownload.value,
+            notification = IslandStateBus.activeNotification.value,
+            timer = IslandStateBus.timerState.value,
+            media = IslandStateBus.activeMedia.value
+        )
+        val hasSecondaryBadge = liveModes.size >= 2
+        val collapsedMode = liveModes.firstOrNull()
+            ?: if (settings.robotCompanionEnabled) IslandDisplayMode.ROBOT else IslandDisplayMode.IDLE
         val targetW = geometry.computeCompactWidthPx(
             settings = settings,
-            isRobotSpeaking = shouldWidenCompactForRobot(collapsedMode, robot, torchOn)
+            isRobotSpeaking = shouldWidenCompactForRobot(collapsedMode, robot, torchOn),
+            hasSecondaryBadge = hasSecondaryBadge
         )
-        val targetH = geometry.computeCompactHeightPx(settings)
+        val targetH = geometry.computeCompactHeightPx(settings, hasSecondaryBadge)
         val targetRadius = minOf(targetW, targetH) / 2f
 
         val finalizeCompactWindow = {
@@ -2053,7 +2944,10 @@ class DynamicIslandOverlayService : Service() {
             val isQuiet = (currentMode == IslandDisplayMode.IDLE ||
                 (currentMode == IslandDisplayMode.ROBOT && !latestRobot.isSpeaking && !latestRobot.isAiThinking)) &&
                 !IslandStateBus.isTorchOn.value
-            if (latestSettings.autoHideWhenIdle && isQuiet) {
+            val hiddenFullscreen = latestSettings.autoHideFullscreenEnabled &&
+                IslandStateBus.isFullscreenAppActive.value &&
+                currentMode != IslandDisplayMode.CALL
+            if (hiddenFullscreen || (latestSettings.autoHideWhenIdle && isQuiet)) {
                 overlayRootView?.visibility = View.GONE
             } else if (isQuiet && latestSettings.amoledAntiBurnInEnabled) {
                 scheduleIdleDimIfNeeded()
@@ -2098,7 +2992,9 @@ class DynamicIslandOverlayService : Service() {
         val params = windowParams ?: return
         val settings = preferencesRepository.settings.value
         val notif = IslandStateBus.activeNotification.value
+        val media = IslandStateBus.activeMedia.value
         val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
+        val hasSwitcherStrip = layoutActivitySwitcher.visibility == View.VISIBLE
         val changedPlacementMode = floatingBanner != isShowingFloatingBanner
         isShowingFloatingBanner = floatingBanner
 
@@ -2127,7 +3023,9 @@ class DynamicIslandOverlayService : Service() {
             hasQuickReplies = notif?.supportsQuickReply == true,
             isFloatingBanner = floatingBanner,
             isUsingAccessibilityLayer = isUsingAccessibilityLayer,
-            settings = settings
+            settings = settings,
+            hasSwitcherStrip = hasSwitcherStrip,
+            hasMediaSeekbar = (media?.durationMs ?: 0L) > 0L
         )
         val targetRadius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
 
@@ -2171,15 +3069,26 @@ class DynamicIslandOverlayService : Service() {
 
         if (!isExpanded) {
             syncCompactContainerVisibility()
+            val liveModes = computeActiveLiveModes(
+                settings = settings,
+                call = IslandStateBus.activeCall.value,
+                navigation = IslandStateBus.activeNavigation.value,
+                download = IslandStateBus.activeDownload.value,
+                notification = IslandStateBus.activeNotification.value,
+                timer = IslandStateBus.timerState.value,
+                media = IslandStateBus.activeMedia.value
+            )
+            val hasSecondaryBadge = liveModes.size >= 2
             val compactW = geometry.computeCompactWidthPx(
                 settings = settings,
                 isRobotSpeaking = shouldWidenCompactForRobot(
                     currentMode,
                     IslandStateBus.robotState.value,
                     IslandStateBus.isTorchOn.value
-                )
+                ),
+                hasSecondaryBadge = hasSecondaryBadge
             )
-            val compactH = geometry.computeCompactHeightPx(settings)
+            val compactH = geometry.computeCompactHeightPx(settings, hasSecondaryBadge)
             pillContainer.layoutParams = pillContainer.layoutParams.apply {
                 width = compactW
                 height = compactH
@@ -2376,7 +3285,13 @@ class DynamicIslandOverlayService : Service() {
                     .alpha(IDLE_OLED_DIM_ALPHA)
                     .setDuration(750L)
                     .start()
-                pillBackground?.setStroke(geometry.dpToPx(1), Color.parseColor("#12FFFFFF"))
+                val strokeColor = computeCapsuleStrokeColor(
+                    settings = settings,
+                    mode = currentMode,
+                    media = IslandStateBus.activeMedia.value,
+                    dimmed = true
+                )
+                pillBackground?.setStroke(geometry.dpToPx(1), strokeColor)
             }
         }
     }
@@ -2390,7 +3305,14 @@ class DynamicIslandOverlayService : Service() {
             isIdleDimmed = false
             compactLayout.animate().alpha(1f).setDuration(160L).start()
             compactLandscapeLayout.animate().alpha(1f).setDuration(160L).start()
-            pillBackground?.setStroke(geometry.dpToPx(1), Color.parseColor("#30FFFFFF"))
+            val settings = preferencesRepository.settings.value
+            val strokeColor = computeCapsuleStrokeColor(
+                settings = settings,
+                mode = currentMode,
+                media = IslandStateBus.activeMedia.value,
+                dimmed = false
+            )
+            pillBackground?.setStroke(geometry.dpToPx(1), strokeColor)
         }
         if (resetTranslation && (pillContainer.translationX != 0f || pillContainer.translationY != 0f)) {
             pillContainer.animate()
@@ -2654,6 +3576,29 @@ class DynamicIslandOverlayService : Service() {
         )
     }
 
+    private data class PrimaryOverlayState(
+        val settings: IslandSettings,
+        val notification: IslandNotification?,
+        val media: IslandMediaState?,
+        val battery: IslandBatteryState,
+        val timer: IslandTimerState
+    )
+
+    private data class SecondaryOverlayState(
+        val accessory: IslandAccessoryState,
+        val isTorchOn: Boolean,
+        val volumePercent: Int,
+        val robot: RobotCompanionState
+    )
+
+    private data class ActivityOverlayState(
+        val call: IslandCallState,
+        val navigation: IslandNavigationState,
+        val download: IslandDownloadState,
+        val preferredLiveMode: IslandDisplayMode?,
+        val isFullscreen: Boolean
+    )
+
     private data class OverlayRenderSnapshot(
         val settings: IslandSettings,
         val notification: IslandNotification?,
@@ -2663,14 +3608,12 @@ class DynamicIslandOverlayService : Service() {
         val timer: IslandTimerState,
         val robot: RobotCompanionState,
         val isTorchOn: Boolean,
-        val volumePercent: Int
-    )
-
-    private data class SecondaryOverlayState(
-        val accessory: IslandAccessoryState,
-        val isTorchOn: Boolean,
         val volumePercent: Int,
-        val robot: RobotCompanionState
+        val call: IslandCallState = IslandCallState(),
+        val navigation: IslandNavigationState = IslandNavigationState(),
+        val download: IslandDownloadState = IslandDownloadState(),
+        val preferredLiveMode: IslandDisplayMode? = null,
+        val isFullscreen: Boolean = false
     )
 
     companion object {

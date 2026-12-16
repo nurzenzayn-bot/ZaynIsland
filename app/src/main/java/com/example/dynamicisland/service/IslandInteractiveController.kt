@@ -192,6 +192,26 @@ class IslandInteractiveController(
         }
     }
 
+    fun triggerNotificationAction(action: android.app.Notification.Action?): Boolean {
+        val pendingIntent = action?.actionIntent ?: return false
+        return try {
+            pendingIntent.send()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openPendingIntent(pendingIntent: android.app.PendingIntent?): Boolean {
+        pendingIntent ?: return false
+        return try {
+            pendingIntent.send()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun launchTimerLoop() {
         timerJob?.cancel()
         timerJob = scope.launch {

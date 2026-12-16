@@ -2,7 +2,9 @@ package com.example.dynamicisland.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.dynamicisland.model.CapsuleBorderStyle
 import com.example.dynamicisland.model.IslandSettings
+import com.example.dynamicisland.model.RobotThemeColor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -83,6 +85,13 @@ class IslandPreferencesRepository private constructor(context: Context) {
     }
 
     private fun readFromPrefs(): IslandSettings {
+        val themeName = prefs.getString(KEY_ROBOT_THEME_COLOR, RobotThemeColor.CYAN.name)
+        val borderName = prefs.getString(KEY_CAPSULE_BORDER_STYLE, CapsuleBorderStyle.SUBTLE_WHITE.name)
+        val themeColor = RobotThemeColor.entries.firstOrNull { it.name == themeName }
+            ?: RobotThemeColor.CYAN
+        val borderStyle = CapsuleBorderStyle.entries.firstOrNull { it.name == borderName }
+            ?: CapsuleBorderStyle.SUBTLE_WHITE
+
         return IslandSettings(
             isOverlayEnabled = prefs.getBoolean(KEY_ENABLED, false),
             offsetXDp = prefs.getInt(KEY_OFFSET_X, 0),
@@ -96,7 +105,12 @@ class IslandPreferencesRepository private constructor(context: Context) {
             gestureControlsEnabled = prefs.getBoolean(KEY_GESTURES_ENABLED, true),
             dragToRepositionEnabled = prefs.getBoolean(KEY_DRAG_MODE_ENABLED, false),
             amoledAntiBurnInEnabled = prefs.getBoolean(KEY_AMOLED_ANTI_BURN_IN, true),
-            robotCompanionEnabled = prefs.getBoolean(KEY_ROBOT_COMPANION, true)
+            robotCompanionEnabled = prefs.getBoolean(KEY_ROBOT_COMPANION, true),
+            robotThemeColor = themeColor,
+            capsuleBorderStyle = borderStyle,
+            albumGlowEnabled = prefs.getBoolean(KEY_ALBUM_GLOW, true),
+            autoHideFullscreenEnabled = prefs.getBoolean(KEY_AUTO_HIDE_FULLSCREEN, true),
+            robitVoiceEnabled = prefs.getBoolean(KEY_ROBIT_VOICE_ENABLED, false)
         ).sanitized()
     }
 
@@ -115,6 +129,11 @@ class IslandPreferencesRepository private constructor(context: Context) {
             .putBoolean(KEY_DRAG_MODE_ENABLED, settings.dragToRepositionEnabled)
             .putBoolean(KEY_AMOLED_ANTI_BURN_IN, settings.amoledAntiBurnInEnabled)
             .putBoolean(KEY_ROBOT_COMPANION, settings.robotCompanionEnabled)
+            .putString(KEY_ROBOT_THEME_COLOR, settings.robotThemeColor.name)
+            .putString(KEY_CAPSULE_BORDER_STYLE, settings.capsuleBorderStyle.name)
+            .putBoolean(KEY_ALBUM_GLOW, settings.albumGlowEnabled)
+            .putBoolean(KEY_AUTO_HIDE_FULLSCREEN, settings.autoHideFullscreenEnabled)
+            .putBoolean(KEY_ROBIT_VOICE_ENABLED, settings.robitVoiceEnabled)
             .apply()
     }
 
@@ -140,6 +159,11 @@ class IslandPreferencesRepository private constructor(context: Context) {
         private const val KEY_DRAG_MODE_ENABLED = "drag_to_reposition_enabled"
         private const val KEY_AMOLED_ANTI_BURN_IN = "amoled_anti_burn_in_enabled"
         private const val KEY_ROBOT_COMPANION = "robot_companion_enabled"
+        private const val KEY_ROBOT_THEME_COLOR = "robot_theme_color"
+        private const val KEY_CAPSULE_BORDER_STYLE = "capsule_border_style"
+        private const val KEY_ALBUM_GLOW = "album_glow_enabled"
+        private const val KEY_AUTO_HIDE_FULLSCREEN = "auto_hide_fullscreen_enabled"
+        private const val KEY_ROBIT_VOICE_ENABLED = "robit_voice_enabled"
 
         @Volatile
         private var instance: IslandPreferencesRepository? = null
