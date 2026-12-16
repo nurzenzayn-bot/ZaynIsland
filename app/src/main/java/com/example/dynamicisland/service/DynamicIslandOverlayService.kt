@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -12,19 +13,27 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.text.Editable
+import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -45,7 +54,9 @@ import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.MediaCommand
+import com.example.dynamicisland.util.PermissionHelper
 import com.example.dynamicisland.view.EqualizerView
+import com.example.dynamicisland.view.ReplyEditText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,6 +121,8 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var chipReplyOk: TextView
     private lateinit var chipReplyWait: TextView
     private lateinit var chipReplyReady: TextView
+    private lateinit var etNotifReply: ReplyEditText
+    private lateinit var btnNotifReplySend: ImageButton
     private lateinit var btnNotifOpen: View
     private lateinit var btnNotifDismiss: View
     private lateinit var btnNotifCollapse: View
@@ -160,6 +173,8 @@ class DynamicIslandOverlayService : Service() {
 
     private var isExpanded = false
     private var isQuickActionsOpen = false
+    private var isComposingReply = false
+    private var isWindowFocusable = false
     private var currentMode = IslandDisplayMode.IDLE
     private var lastNotificationKey: String? = null
     private var lastChargingTimestamp: Long = 0L
@@ -196,6 +211,24 @@ class DynamicIslandOverlayService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_DEMO_REPLY) {
+            val replyText = android.app.RemoteInput.getResultsFromIntent(intent)
+                ?.getCharSequence(DEMO_REPLY_KEY)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+            val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            notifManager?.cancel(4202)
+            if (replyText.isNotEmpty()) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Balasan terkirim: $replyText",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            return START_STICKY
+        }
+
         val hasAccessibility = DynamicIslandAccessibilityService.activeInstance != null
         if (!Settings.canDrawOverlays(this) && !hasAccessibility) {
             preferencesRepository.updateSettings { it.copy(isOverlayEnabled = false) }
@@ -208,11 +241,14 @@ class DynamicIslandOverlayService : Service() {
             interactiveController.initialize()
             registerPowerReceiver()
             seedInitialBatteryReading()
+            requestNotificationListenerRebindIfNeeded()
             if (!isObservingStarted) {
                 isObservingStarted = true
                 startObservingState()
             }
             IslandStateBus.setOverlayRunning(true)
+        } else {
+            requestNotificationListenerRebindIfNeeded()
         }
 
         return START_STICKY
@@ -375,6 +411,11 @@ class DynamicIslandOverlayService : Service() {
 
     private fun detachOverlayWindow() {
         val root = overlayRootView ?: return
+        if (::etNotifReply.isInitialized) {
+            exitReplyComposeMode(clearText = false)
+        }
+        isComposingReply = false
+        isWindowFocusable = false
         val wm = attachedWindowManager ?: appWindowManager
         try {
             wm.removeView(root)
@@ -425,6 +466,8 @@ class DynamicIslandOverlayService : Service() {
         chipReplyOk = root.findViewById(R.id.chip_reply_ok)
         chipReplyWait = root.findViewById(R.id.chip_reply_wait)
         chipReplyReady = root.findViewById(R.id.chip_reply_ready)
+        etNotifReply = root.findViewById(R.id.et_notif_reply)
+        btnNotifReplySend = root.findViewById(R.id.btn_notif_reply_send)
         btnNotifOpen = root.findViewById(R.id.btn_notif_open)
         btnNotifDismiss = root.findViewById(R.id.btn_notif_dismiss)
         btnNotifCollapse = root.findViewById(R.id.btn_notif_collapse)
@@ -476,6 +519,7 @@ class DynamicIslandOverlayService : Service() {
         // Notification & Quick Reply actions
         btnNotifCollapse.setOnClickListener { collapsePill() }
         btnNotifOpen.setOnClickListener {
+            exitReplyComposeMode(clearText = true)
             val notif = IslandStateBus.activeNotification.value
             if (notif != null) {
                 launchNotificationTarget(notif)
@@ -484,6 +528,7 @@ class DynamicIslandOverlayService : Service() {
             collapsePill()
         }
         btnNotifDismiss.setOnClickListener {
+            exitReplyComposeMode(clearText = true)
             val notif = IslandStateBus.activeNotification.value
             if (notif != null) {
                 IslandStateBus.requestDismissNotification(notif.key)
@@ -493,6 +538,7 @@ class DynamicIslandOverlayService : Service() {
         val wireReplyChip: (TextView) -> Unit = { chip ->
             chip.setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                exitReplyComposeMode(clearText = true)
                 val notif = IslandStateBus.activeNotification.value
                 if (notif != null) {
                     interactiveController.sendQuickReply(notif, chip.text.toString())
@@ -504,6 +550,43 @@ class DynamicIslandOverlayService : Service() {
         wireReplyChip(chipReplyWait)
         wireReplyChip(chipReplyReady)
 
+        etNotifReply.setOnClickListener { enterReplyComposeMode() }
+        etNotifReply.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                enterReplyComposeMode()
+            }
+        }
+        etNotifReply.onImeBackPressed = {
+            exitReplyComposeMode(clearText = false)
+            IslandStateBus.activeNotification.value?.key?.let { key ->
+                scheduleNotificationAutoCollapse(key)
+            }
+        }
+        etNotifReply.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (!s.isNullOrEmpty()) {
+                    isComposingReply = true
+                    autoDismissNotificationJob?.cancel()
+                }
+            }
+        })
+        etNotifReply.setOnEditorActionListener { _, actionId, event ->
+            val isSendAction = actionId == EditorInfo.IME_ACTION_SEND ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
+            if (isSendAction) {
+                submitInlineReply()
+                true
+            } else {
+                false
+            }
+        }
+        btnNotifReplySend.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            submitInlineReply()
+        }
+
         // Media transport actions
         mediaHeaderClickable.setOnClickListener {
             val media = IslandStateBus.activeMedia.value
@@ -514,15 +597,15 @@ class DynamicIslandOverlayService : Service() {
         }
         btnMediaPrev.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            IslandStateBus.sendMediaCommand(MediaCommand.PREVIOUS)
+            dispatchMediaControlCommand(MediaCommand.PREVIOUS, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         }
         btnMediaPlayPause.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            IslandStateBus.sendMediaCommand(MediaCommand.PLAY_PAUSE)
+            dispatchMediaControlCommand(MediaCommand.PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         }
         btnMediaNext.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            IslandStateBus.sendMediaCommand(MediaCommand.NEXT)
+            dispatchMediaControlCommand(MediaCommand.NEXT, KeyEvent.KEYCODE_MEDIA_NEXT)
         }
         btnMediaCollapse.setOnClickListener { collapsePill() }
 
@@ -720,7 +803,12 @@ class DynamicIslandOverlayService : Service() {
 
             IslandDisplayMode.MEDIA -> {
                 val cmd = if (swipedRight) MediaCommand.PREVIOUS else MediaCommand.NEXT
-                IslandStateBus.sendMediaCommand(cmd)
+                val keyCode = if (swipedRight) {
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                } else {
+                    KeyEvent.KEYCODE_MEDIA_NEXT
+                }
+                dispatchMediaControlCommand(cmd, keyCode)
                 springAnimator.animatePulseBounce(pillContainer)
             }
 
@@ -838,8 +926,8 @@ class DynamicIslandOverlayService : Service() {
         val shouldBeVisible = !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded)
         overlayRootView?.visibility = if (shouldBeVisible) View.VISIBLE else View.GONE
 
-        val batteryPrefix = if (battery.isCharging) "Mengisi daya" else "Baterai"
-        tvIdleBatteryInfo.text = "$batteryPrefix ${battery.level}% • Tekan lama = Aksi Cepat"
+        val batteryPrefix = if (battery.isCharging) "Mengisi" else "Baterai"
+        tvIdleBatteryInfo.text = "$batteryPrefix ${battery.level}% • Tahan: Hub"
         bindQuickActionsViews(battery, snapshot.isTorchOn, snapshot.volumePercent)
 
         when (nextMode) {
@@ -917,6 +1005,11 @@ class DynamicIslandOverlayService : Service() {
             DateUtils.FORMAT_ABBREV_RELATIVE
         )
         layoutQuickReplies.visibility = if (notification.supportsQuickReply) View.VISIBLE else View.GONE
+        if (!notification.supportsQuickReply && isComposingReply) {
+            exitReplyComposeMode(clearText = true)
+        } else if (notification.key != lastNotificationKey && !isComposingReply && ::etNotifReply.isInitialized) {
+            etNotifReply.setText("")
+        }
     }
 
     private fun bindMediaViews(media: IslandMediaState) {
@@ -1084,6 +1177,9 @@ class DynamicIslandOverlayService : Service() {
 
     private fun collapsePill() {
         if (overlayRootView == null) return
+        if (::etNotifReply.isInitialized) {
+            exitReplyComposeMode(clearText = true)
+        }
         isExpanded = false
         isQuickActionsOpen = false
         updateTouchCatcherPadding()
@@ -1187,16 +1283,17 @@ class DynamicIslandOverlayService : Service() {
 
     private fun applyExpandedTopClearance() {
         val sidePad = dpToPx(16)
-        val bottomPad = dpToPx(14)
+        val bottomPad = dpToPx(16)
         val topPad = dpToPx(14) + computeExtraPunchHoleTopPaddingPx()
         expandedLayout.setPadding(sidePad, topPad, sidePad, bottomPad)
     }
 
     private fun computeExtraPunchHoleTopPaddingPx(): Int {
         if (!isUsingAccessibilityLayer) return 0
-        val userY = dpToPx(preferencesRepository.settings.value.offsetYDp)
-        val clearanceNeeded = getStatusBarHeightPx() - userY + dpToPx(4)
-        return clearanceNeeded.coerceIn(0, dpToPx(34))
+        val offsetYDp = preferencesRepository.settings.value.offsetYDp
+        if (offsetYDp >= 18) return 0
+        val extraDp = ((18 - offsetYDp) * 0.6f).toInt().coerceIn(0, 10)
+        return dpToPx(extraDp)
     }
 
     private fun updateTouchCatcherPadding() {
@@ -1239,27 +1336,31 @@ class DynamicIslandOverlayService : Service() {
         val baseDp = when (mode) {
             IslandDisplayMode.NOTIFICATION -> {
                 val hasReplies = IslandStateBus.activeNotification.value?.supportsQuickReply == true
-                if (hasReplies) 186 else 148
+                if (hasReplies) 212 else 140
             }
-            IslandDisplayMode.MEDIA -> 150
-            IslandDisplayMode.CHARGING -> 104
-            IslandDisplayMode.TIMER -> 152
+            IslandDisplayMode.MEDIA -> 144
+            IslandDisplayMode.CHARGING -> 98
+            IslandDisplayMode.TIMER -> 144
             IslandDisplayMode.QUICK_ACTIONS -> 162
-            IslandDisplayMode.IDLE -> 88
+            IslandDisplayMode.IDLE -> 76
         }
         return dpToPx(baseDp) + computeExtraPunchHoleTopPaddingPx()
     }
 
     private fun scheduleNotificationAutoCollapse(notificationKey: String) {
         autoDismissNotificationJob?.cancel()
+        if (isComposingReply) return
         autoDismissNotificationJob = serviceScope.launch {
             delay(NOTIFICATION_AUTO_COLLAPSE_MS)
+            if (isComposingReply) return@launch
             if (IslandStateBus.activeNotification.value?.key == notificationKey) {
                 if (isExpanded && currentMode == IslandDisplayMode.NOTIFICATION) {
                     collapsePill()
                 }
                 delay(NOTIFICATION_COMPACT_LINGER_MS)
-                IslandStateBus.clearNotification(notificationKey)
+                if (!isComposingReply) {
+                    IslandStateBus.clearNotification(notificationKey)
+                }
             }
         }
     }
@@ -1306,6 +1407,102 @@ class DynamicIslandOverlayService : Service() {
             }
         } catch (_: Exception) {
             // Target media player unavailable.
+        }
+    }
+
+    private fun enterReplyComposeMode() {
+        if (overlayRootView == null) return
+        isComposingReply = true
+        autoDismissNotificationJob?.cancel()
+        setWindowFocusable(true)
+        etNotifReply.post {
+            if (!isComposingReply) return@post
+            etNotifReply.requestFocus()
+            etNotifReply.setSelection(etNotifReply.text?.length ?: 0)
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(etNotifReply, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun exitReplyComposeMode(clearText: Boolean) {
+        isComposingReply = false
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        if (::etNotifReply.isInitialized) {
+            imm?.hideSoftInputFromWindow(etNotifReply.windowToken, 0)
+            etNotifReply.clearFocus()
+            if (clearText) {
+                etNotifReply.setText("")
+            }
+        }
+        setWindowFocusable(false)
+    }
+
+    private fun setWindowFocusable(focusable: Boolean) {
+        val params = windowParams ?: return
+        if (isWindowFocusable == focusable) return
+        isWindowFocusable = focusable
+        if (focusable) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            params.softInputMode =
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+        }
+        updateLayoutSafely()
+    }
+
+    private fun submitInlineReply() {
+        val notif = IslandStateBus.activeNotification.value ?: return
+        val replyText = etNotifReply.text?.toString()?.trim().orEmpty()
+        if (replyText.isEmpty()) {
+            enterReplyComposeMode()
+            return
+        }
+        val sent = interactiveController.sendQuickReply(notif, replyText)
+        if (sent) {
+            exitReplyComposeMode(clearText = true)
+            collapsePill()
+        }
+    }
+
+    private fun dispatchMediaControlCommand(command: MediaCommand, fallbackKeyCode: Int) {
+        requestNotificationListenerRebindIfNeeded()
+        if (IslandStateBus.isNotificationListenerBound.value) {
+            IslandStateBus.sendMediaCommand(command)
+        } else {
+            dispatchFallbackMediaKey(fallbackKeyCode)
+            IslandStateBus.sendMediaCommand(command)
+        }
+    }
+
+    private fun dispatchFallbackMediaKey(keyCode: Int) {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val eventTime = SystemClock.uptimeMillis()
+        try {
+            audioManager.dispatchMediaKeyEvent(
+                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0)
+            )
+            audioManager.dispatchMediaKeyEvent(
+                KeyEvent(eventTime, eventTime + 20L, KeyEvent.ACTION_UP, keyCode, 0)
+            )
+        } catch (_: Exception) {
+            // Safe fallback if system audio service rejects media key event.
+        }
+    }
+
+    private fun requestNotificationListenerRebindIfNeeded() {
+        if (!IslandStateBus.isNotificationListenerBound.value &&
+            PermissionHelper.hasNotificationListenerPermission(this)
+        ) {
+            try {
+                NotificationListenerService.requestRebind(
+                    ComponentName(this, IslandNotificationListenerService::class.java)
+                )
+            } catch (_: Exception) {
+                // Safe guard if system delays rebind.
+            }
         }
     }
 
@@ -1381,6 +1578,8 @@ class DynamicIslandOverlayService : Service() {
         const val CHANNEL_FGS_ID = "dynamic_island_overlay_fgs"
         const val CHANNEL_DEMO_ID = "dynamic_island_demo_notifications"
         const val ACTION_STOP = "com.example.dynamicisland.ACTION_STOP_OVERLAY"
+        const val ACTION_DEMO_REPLY = "com.example.dynamicisland.ACTION_DEMO_REPLY"
+        const val DEMO_REPLY_KEY = "demo_reply_text"
         private const val FGS_NOTIFICATION_ID = 4101
         private const val LONG_PRESS_MS = 450L
         private const val NOTIFICATION_AUTO_COLLAPSE_MS = 5500L

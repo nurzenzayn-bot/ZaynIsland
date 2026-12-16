@@ -166,13 +166,18 @@ class IslandInteractiveController(
     }
 
     fun sendQuickReply(notification: IslandNotification, replyText: String): Boolean {
+        val trimmedReply = replyText.trim()
+        if (trimmedReply.isEmpty()) return false
         val action = notification.replyAction ?: return false
         val remoteInput = notification.remoteInput ?: return false
         val intent = Intent()
         val results = Bundle().apply {
-            putCharSequence(remoteInput.resultKey, replyText.trim())
+            putCharSequence(remoteInput.resultKey, trimmedReply)
         }
         RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, results)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
+        }
         return try {
             action.actionIntent.send(context, 0, intent)
             Toast.makeText(

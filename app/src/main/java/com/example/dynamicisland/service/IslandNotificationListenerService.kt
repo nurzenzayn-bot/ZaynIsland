@@ -1,31 +1,41 @@
 package com.example.dynamicisland.service
 
 import android.app.Notification
+import android.app.Person
+import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.KeyEvent
 import com.example.dynamicisland.data.IslandStateBus
 import com.example.dynamicisland.model.IslandMediaState
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.MediaCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Captures live incoming app notifications (WhatsApp, Telegram, Messages, etc.) and monitors
- * active media sessions via MediaSessionManager so the Dynamic Island overlay can display
- * interactive message cards and Play/Pause/Next/Prev media controls.
+ * active media sessions via MediaSessionManager + Notification.EXTRA_MEDIA_SESSION so the
+ * Dynamic Island overlay can display interactive message replies and reliable Play/Pause/Next/Prev
+ * controls across all music and video players.
  */
 class IslandNotificationListenerService : NotificationListenerService() {
 
@@ -33,6 +43,10 @@ class IslandNotificationListenerService : NotificationListenerService() {
 
     private var mediaSessionManager: MediaSessionManager? = null
     private var activeMediaController: MediaController? = null
+    private var mediaTokenFromNotification: MediaSession.Token? = null
+    private var commandObserverJob: Job? = null
+    private var dismissObserverJob: Job? = null
+    private var mediaVerifyFallbackJob: Job? = null
 
     private val sessionsChangedListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -54,6 +68,11 @@ class IslandNotificationListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        observeControlCommands()
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         IslandStateBus.setNotificationListenerBound(true)
@@ -69,6 +88,9 @@ class IslandNotificationListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         IslandStateBus.setNotificationListenerBound(false)
+        mediaVerifyFallbackJob?.cancel()
+        commandObserverJob?.cancel()
+        dismissObserverJob?.cancel()
         unregisterMediaSessionMonitoring()
         serviceScope.cancel()
         super.onDestroy()
@@ -77,6 +99,15 @@ class IslandNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val statusBarNotif = sbn ?: return
         val notification = statusBarNotif.notification ?: return
+        val extras = notification.extras
+
+        // Capture MediaSession token from media/transport notifications as a reliable backup
+        // for players whose sessions lag in MediaSessionManager.getActiveSessions().
+        val notifMediaToken = extractMediaSessionToken(extras)
+        if (notifMediaToken != null) {
+            mediaTokenFromNotification = notifMediaToken
+            attachTokenControllerIfNeeded(notifMediaToken)
+        }
 
         // Never mirror our own persistent foreground service notification
         if (statusBarNotif.packageName == packageName &&
@@ -85,35 +116,31 @@ class IslandNotificationListenerService : NotificationListenerService() {
             return
         }
 
-        // Ignore silent group summary shells and ongoing system status notifications
+        val replyPair = extractQuickReplyAction(notification)
         val isDemoTestNotification = statusBarNotif.packageName == packageName &&
             notification.channelId == DynamicIslandOverlayService.CHANNEL_DEMO_ID
         if (!isDemoTestNotification) {
-            if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-            if (statusBarNotif.isOngoing) return
             if (notification.category == Notification.CATEGORY_TRANSPORT) return
+            if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && replyPair == null) {
+                return
+            }
+            if (statusBarNotif.isOngoing && replyPair == null) return
         }
 
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-        val bodyText = bigText.ifEmpty {
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        }
-
-        if (title.isEmpty() && bodyText.isEmpty()) return
+        val safeExtras = extras ?: return
+        val content = extractNotificationContent(safeExtras)
+        if (content.title.isEmpty() && content.body.isEmpty()) return
 
         val appName = resolveAppLabel(statusBarNotif.packageName)
         val iconDrawable = resolveNotificationIcon(statusBarNotif)
-        val replyPair = extractQuickReplyAction(notification)
 
         IslandStateBus.postNotification(
             IslandNotification(
                 key = statusBarNotif.key,
                 packageName = statusBarNotif.packageName,
                 appName = appName,
-                title = title.ifEmpty { appName },
-                text = bodyText,
+                title = content.title.ifEmpty { appName },
+                text = content.body,
                 timestampMillis = statusBarNotif.postTime.takeIf { it > 0L }
                     ?: System.currentTimeMillis(),
                 appIcon = iconDrawable,
@@ -124,23 +151,158 @@ class IslandNotificationListenerService : NotificationListenerService() {
         )
     }
 
-    private fun extractQuickReplyAction(
-        notification: Notification
-    ): Pair<Notification.Action, android.app.RemoteInput>? {
-        val actions = notification.actions ?: return null
-        for (action in actions) {
-            val remoteInputs = action.remoteInputs ?: continue
-            val input = remoteInputs.firstOrNull { it.allowFreeFormInput } ?: remoteInputs.firstOrNull()
-            if (input != null && action.actionIntent != null) {
-                return Pair(action, input)
-            }
-        }
-        return null
-    }
-
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
         IslandStateBus.clearNotification(key)
+    }
+
+    private data class ExtractedContent(
+        val title: String,
+        val body: String
+    )
+
+    private fun extractNotificationContent(extras: Bundle): ExtractedContent {
+        var title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
+            .orEmpty()
+        if (title.isEmpty()) {
+            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        }
+
+        // Parse MessagingStyle EXTRA_MESSAGES when available (WhatsApp, Telegram, Messenger, etc.)
+        val messages = getParcelableBundleArrayCompat(extras, Notification.EXTRA_MESSAGES)
+        if (!messages.isNullOrEmpty()) {
+            val latestMsg = messages.lastOrNull()
+            val msgText = latestMsg?.getCharSequence("text")?.toString()?.trim().orEmpty()
+            val senderName = extractMessageSenderName(latestMsg)
+            if (msgText.isNotEmpty()) {
+                val resolvedTitle = when {
+                    title.isNotEmpty() && senderName.isNotEmpty() &&
+                        !title.contains(senderName, ignoreCase = true) -> "$title ($senderName)"
+                    title.isNotEmpty() -> title
+                    senderName.isNotEmpty() -> senderName
+                    else -> ""
+                }
+                return ExtractedContent(title = resolvedTitle, body = msgText)
+            }
+        }
+
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val body = bigText.ifEmpty { text }.ifEmpty { subText }
+        return ExtractedContent(title = title, body = body)
+    }
+
+    private fun extractMessageSenderName(messageBundle: Bundle?): String {
+        if (messageBundle == null) return ""
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val person = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                messageBundle.getParcelable("sender_person", Person::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                messageBundle.getParcelable("sender_person") as? Person
+            }
+            val personName = person?.name?.toString()?.trim().orEmpty()
+            if (personName.isNotEmpty()) return personName
+        }
+        return messageBundle.getCharSequence("sender")?.toString()?.trim().orEmpty()
+    }
+
+    /**
+     * Scans standard Notification.actions and Notification.WearableExtender actions so inline
+     * direct reply works across WhatsApp, WhatsApp Business, Telegram, Messenger, Instagram,
+     * Signal, Discord, Line, and SMS/RCS apps.
+     */
+    private fun extractQuickReplyAction(
+        notification: Notification
+    ): Pair<Notification.Action, RemoteInput>? {
+        val candidates = mutableListOf<Notification.Action>()
+        notification.actions?.let { candidates.addAll(it) }
+
+        try {
+            val wearableActions = Notification.WearableExtender(notification).actions
+            if (wearableActions.isNotEmpty()) {
+                candidates.addAll(wearableActions)
+            }
+        } catch (_: Exception) {
+            // Some OEM notifications may not include readable WearableExtender bundles.
+        }
+
+        var fallbackPair: Pair<Notification.Action, RemoteInput>? = null
+        var freeFormPair: Pair<Notification.Action, RemoteInput>? = null
+
+        for (action in candidates) {
+            if (action.actionIntent == null) continue
+            val remoteInputs = action.remoteInputs ?: continue
+            if (remoteInputs.isEmpty()) continue
+
+            val freeFormInput = remoteInputs.firstOrNull { it.allowFreeFormInput }
+            val chosenInput = freeFormInput ?: remoteInputs.firstOrNull() ?: continue
+            val pair = Pair(action, chosenInput)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY &&
+                chosenInput.allowFreeFormInput
+            ) {
+                return pair
+            }
+            if (freeFormInput != null && freeFormPair == null) {
+                freeFormPair = pair
+            }
+            if (fallbackPair == null) {
+                fallbackPair = pair
+            }
+        }
+        return freeFormPair ?: fallbackPair
+    }
+
+    private fun extractMediaSessionToken(extras: Bundle?): MediaSession.Token? {
+        extras ?: return null
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getParcelableBundleArrayCompat(extras: Bundle, key: String): Array<Bundle>? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelableArray(key, Bundle::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelableArray(key)?.mapNotNull { it as? Bundle }?.toTypedArray()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun attachTokenControllerIfNeeded(token: MediaSession.Token) {
+        val current = activeMediaController
+        val currentState = current?.playbackState?.state ?: PlaybackState.STATE_NONE
+        if (current != null &&
+            (currentState == PlaybackState.STATE_PLAYING || currentState == PlaybackState.STATE_BUFFERING) &&
+            current.sessionToken == token
+        ) {
+            return
+        }
+        try {
+            val tokenController = MediaController(this, token)
+            if (activeMediaController?.sessionToken != token) {
+                detachMediaController()
+                activeMediaController = tokenController
+                tokenController.registerCallback(mediaCallback)
+            }
+            publishCurrentMediaState()
+        } catch (_: Exception) {
+            // Session token may have already been released.
+        }
     }
 
     private fun registerMediaSessionMonitoring() {
@@ -149,10 +311,14 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 ?: return
             mediaSessionManager = manager
             val component = ComponentName(this, IslandNotificationListenerService::class.java)
+            try {
+                manager.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+            } catch (_: Exception) {
+                // Ignore if not previously registered.
+            }
             manager.addOnActiveSessionsChangedListener(sessionsChangedListener, component)
             refreshActiveMediaSessions()
         } catch (_: SecurityException) {
-            // Permission may have been revoked asynchronously by the user.
             IslandStateBus.updateMedia(null)
         }
     }
@@ -167,27 +333,57 @@ class IslandNotificationListenerService : NotificationListenerService() {
         IslandStateBus.updateMedia(null)
     }
 
-    private fun refreshActiveMediaSessions() {
-        try {
+    private fun refreshActiveMediaSessions(): List<MediaController> {
+        return try {
+            val manager = mediaSessionManager
+                ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+                    ?.also { mediaSessionManager = it }
+                ?: return emptyList()
             val component = ComponentName(this, IslandNotificationListenerService::class.java)
-            val controllers = mediaSessionManager?.getActiveSessions(component).orEmpty()
+            val controllers = manager.getActiveSessions(component).orEmpty()
             selectAndAttachMediaController(controllers)
+            controllers
         } catch (_: SecurityException) {
             detachMediaController()
             IslandStateBus.updateMedia(null)
+            emptyList()
         }
     }
 
     private fun selectAndAttachMediaController(controllers: List<MediaController>) {
         if (controllers.isEmpty()) {
+            val backupToken = mediaTokenFromNotification
+            if (backupToken != null) {
+                try {
+                    val backupController = MediaController(this, backupToken)
+                    val state = backupController.playbackState?.state ?: PlaybackState.STATE_NONE
+                    if (state != PlaybackState.STATE_NONE && state != PlaybackState.STATE_STOPPED) {
+                        if (activeMediaController?.sessionToken != backupToken) {
+                            detachMediaController()
+                            activeMediaController = backupController
+                            backupController.registerCallback(mediaCallback)
+                        }
+                        publishCurrentMediaState()
+                        return
+                    }
+                } catch (_: Exception) {
+                    mediaTokenFromNotification = null
+                }
+            }
             detachMediaController()
             IslandStateBus.updateMedia(null)
             return
         }
 
+        val currentPkg = activeMediaController?.packageName ?: IslandStateBus.activeMedia.value?.packageName
         val preferred = controllers.firstOrNull { controller ->
             val state = controller.playbackState?.state
-            state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+            state == PlaybackState.STATE_PLAYING ||
+                state == PlaybackState.STATE_BUFFERING ||
+                state == PlaybackState.STATE_CONNECTING
+        } ?: controllers.firstOrNull { controller ->
+            currentPkg != null && controller.packageName == currentPkg &&
+                (controller.metadata != null || controller.playbackState != null)
         } ?: controllers.firstOrNull { controller ->
             controller.metadata != null
         } ?: controllers.first()
@@ -240,7 +436,8 @@ class IslandNotificationListenerService : NotificationListenerService() {
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
 
         val isPlaying = playbackState == PlaybackState.STATE_PLAYING ||
-            playbackState == PlaybackState.STATE_BUFFERING
+            playbackState == PlaybackState.STATE_BUFFERING ||
+            playbackState == PlaybackState.STATE_CONNECTING
 
         IslandStateBus.updateMedia(
             IslandMediaState(
@@ -257,29 +454,196 @@ class IslandNotificationListenerService : NotificationListenerService() {
     }
 
     private fun observeControlCommands() {
-        serviceScope.launch {
-            IslandStateBus.mediaCommands.collectLatest { command ->
-                val controller = activeMediaController ?: return@collectLatest
-                val controls = controller.transportControls
-                when (command) {
-                    MediaCommand.PLAY_PAUSE -> {
-                        val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
-                        if (isPlaying) controls.pause() else controls.play()
-                    }
-                    MediaCommand.NEXT -> controls.skipToNext()
-                    MediaCommand.PREVIOUS -> controls.skipToPrevious()
-                }
+        commandObserverJob?.cancel()
+        commandObserverJob = serviceScope.launch {
+            IslandStateBus.mediaCommands.collect { command ->
+                handleMediaCommand(command)
             }
         }
 
-        serviceScope.launch {
-            IslandStateBus.dismissNotificationRequests.collectLatest { key ->
+        dismissObserverJob?.cancel()
+        dismissObserverJob = serviceScope.launch {
+            IslandStateBus.dismissNotificationRequests.collect { key ->
                 try {
                     cancelNotification(key)
                 } catch (_: Exception) {
                     // Notification may have already been dismissed by the user.
                 }
             }
+        }
+    }
+
+    private fun handleMediaCommand(command: MediaCommand) {
+        val liveSessions = refreshActiveMediaSessions()
+        val controller = resolveCommandController(liveSessions)
+
+        if (controller == null) {
+            val fallbackKeyCode = when (command) {
+                MediaCommand.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                MediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+                MediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            }
+            dispatchMediaKeyViaAudioManager(fallbackKeyCode)
+            return
+        }
+
+        val prePlaybackState = controller.playbackState
+        val preStateCode = prePlaybackState?.state ?: PlaybackState.STATE_NONE
+        val preActions = prePlaybackState?.actions ?: 0L
+        val prePosition = prePlaybackState?.position ?: -1L
+        val preTitle = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val wasPlaying = preStateCode == PlaybackState.STATE_PLAYING ||
+            preStateCode == PlaybackState.STATE_BUFFERING ||
+            preStateCode == PlaybackState.STATE_CONNECTING
+
+        // Tier 1: Direct TransportControls (respecting PlaybackState actions bitmask)
+        val controls = controller.transportControls
+        when (command) {
+            MediaCommand.PLAY_PAUSE -> {
+                if (wasPlaying) {
+                    when {
+                        (preActions and PlaybackState.ACTION_PAUSE) != 0L -> controls.pause()
+                        (preActions and PlaybackState.ACTION_PLAY_PAUSE) != 0L ->
+                            dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                        (preActions and PlaybackState.ACTION_STOP) != 0L -> controls.stop()
+                        else -> controls.pause()
+                    }
+                } else {
+                    when {
+                        (preActions and PlaybackState.ACTION_PLAY) != 0L -> controls.play()
+                        (preActions and PlaybackState.ACTION_PLAY_PAUSE) != 0L ->
+                            dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                        else -> controls.play()
+                    }
+                }
+            }
+
+            MediaCommand.NEXT -> {
+                if (preActions == 0L || (preActions and PlaybackState.ACTION_SKIP_TO_NEXT) != 0L) {
+                    controls.skipToNext()
+                } else {
+                    dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_NEXT)
+                }
+            }
+
+            MediaCommand.PREVIOUS -> {
+                if (preActions == 0L || (preActions and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L) {
+                    controls.skipToPrevious()
+                } else {
+                    dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                }
+            }
+        }
+
+        // Tier 2 & 3: Verification + hardware KeyEvent fallback for players/OEM ROMs
+        // that ignore TransportControls calls from background overlays.
+        mediaVerifyFallbackJob?.cancel()
+        mediaVerifyFallbackJob = serviceScope.launch {
+            delay(200L)
+            val currentState = controller.playbackState
+            val currentStateCode = currentState?.state ?: PlaybackState.STATE_NONE
+            val isNowPlaying = currentStateCode == PlaybackState.STATE_PLAYING ||
+                currentStateCode == PlaybackState.STATE_BUFFERING ||
+                currentStateCode == PlaybackState.STATE_CONNECTING
+
+            when (command) {
+                MediaCommand.PLAY_PAUSE -> {
+                    if (isNowPlaying == wasPlaying) {
+                        val idempotentKey = if (wasPlaying) {
+                            KeyEvent.KEYCODE_MEDIA_PAUSE
+                        } else {
+                            KeyEvent.KEYCODE_MEDIA_PLAY
+                        }
+                        val handledBySession = dispatchMediaKeyToController(controller, idempotentKey)
+                        if (!handledBySession) {
+                            dispatchMediaKeyViaAudioManager(idempotentKey)
+                        } else {
+                            dispatchMediaKeyViaAudioManager(idempotentKey)
+                        }
+                        delay(160L)
+                        val afterKeyState = controller.playbackState?.state ?: PlaybackState.STATE_NONE
+                        val stillUnchanged = (afterKeyState == PlaybackState.STATE_PLAYING ||
+                            afterKeyState == PlaybackState.STATE_BUFFERING ||
+                            afterKeyState == PlaybackState.STATE_CONNECTING) == wasPlaying
+                        if (stillUnchanged) {
+                            dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                            dispatchMediaKeyViaAudioManager(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                        }
+                    }
+                }
+
+                MediaCommand.NEXT -> {
+                    val currentTitle = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    val currentPosition = currentState?.position ?: -1L
+                    if (currentTitle == preTitle && currentStateCode == preStateCode && currentPosition == prePosition) {
+                        dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_NEXT)
+                        dispatchMediaKeyViaAudioManager(KeyEvent.KEYCODE_MEDIA_NEXT)
+                    }
+                }
+
+                MediaCommand.PREVIOUS -> {
+                    val currentTitle = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    val currentPosition = currentState?.position ?: -1L
+                    if (currentTitle == preTitle && currentStateCode == preStateCode && currentPosition == prePosition) {
+                        dispatchMediaKeyToController(controller, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                        dispatchMediaKeyViaAudioManager(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    }
+                }
+            }
+            publishCurrentMediaState()
+        }
+    }
+
+    private fun resolveCommandController(liveSessions: List<MediaController>): MediaController? {
+        val current = activeMediaController
+        if (current != null && (liveSessions.isEmpty() || liveSessions.any { it.sessionToken == current.sessionToken })) {
+            return current
+        }
+        val activeFromList = liveSessions.firstOrNull { session ->
+            val st = session.playbackState?.state
+            st == PlaybackState.STATE_PLAYING ||
+                st == PlaybackState.STATE_BUFFERING ||
+                st == PlaybackState.STATE_CONNECTING
+        } ?: liveSessions.firstOrNull()
+        if (activeFromList != null) {
+            return activeFromList
+        }
+        val token = mediaTokenFromNotification
+        if (token != null) {
+            return try {
+                MediaController(this, token)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return current
+    }
+
+    private fun dispatchMediaKeyToController(controller: MediaController, keyCode: Int): Boolean {
+        val eventTime = SystemClock.uptimeMillis()
+        val downEvent = KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0)
+        val upEvent = KeyEvent(eventTime, eventTime + 20L, KeyEvent.ACTION_UP, keyCode, 0)
+        return try {
+            val downHandled = controller.dispatchMediaButtonEvent(downEvent)
+            val upHandled = controller.dispatchMediaButtonEvent(upEvent)
+            downHandled || upHandled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun dispatchMediaKeyViaAudioManager(keyCode: Int) {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val eventTime = SystemClock.uptimeMillis()
+        try {
+            audioManager.dispatchMediaKeyEvent(
+                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0)
+            )
+            audioManager.dispatchMediaKeyEvent(
+                KeyEvent(eventTime, eventTime + 20L, KeyEvent.ACTION_UP, keyCode, 0)
+            )
+        } catch (_: Exception) {
+            // Safe fallback on restricted audio configurations.
         }
     }
 

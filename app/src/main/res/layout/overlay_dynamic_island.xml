@@ -82,7 +82,7 @@
             android:paddingStart="16dp"
             android:paddingTop="14dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="14dp"
+            android:paddingBottom="16dp"
             android:visibility="gone">
 
             <!-- 1. EXPANDED NOTIFICATION PANEL (+ Quick Reply Chips) -->
@@ -167,71 +167,113 @@
                         android:src="@drawable/ic_island_collapse" />
                 </LinearLayout>
 
-                <!-- One-Tap Quick Reply Chips (shown automatically when RemoteInput is available) -->
+                <!-- One-Tap Quick Reply Chips + Inline Typing Box (shown when RemoteInput is available) -->
                 <LinearLayout
                     android:id="@+id/layout_quick_replies"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
                     android:visibility="gone"
                     tools:visibility="visible">
 
-                    <TextView
-                        android:id="@+id/chip_reply_ok"
-                        android:layout_width="0dp"
-                        android:layout_height="30dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_island_reply_chip"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:text="@string/quick_reply_ok"
-                        android:textColor="#FF38BDF8"
-                        android:textSize="11sp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/chip_reply_wait"
-                        android:layout_width="0dp"
-                        android:layout_height="30dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_island_reply_chip"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:text="@string/quick_reply_wait"
-                        android:textColor="#FF38BDF8"
-                        android:textSize="11sp" />
+                        <TextView
+                            android:id="@+id/chip_reply_ok"
+                            android:layout_width="0dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_island_reply_chip"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:text="@string/quick_reply_ok"
+                            android:textColor="#FF38BDF8"
+                            android:textSize="11sp" />
 
-                    <TextView
-                        android:id="@+id/chip_reply_ready"
-                        android:layout_width="0dp"
-                        android:layout_height="30dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_island_reply_chip"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:text="@string/quick_reply_ready"
-                        android:textColor="#FF38BDF8"
-                        android:textSize="11sp" />
+                        <TextView
+                            android:id="@+id/chip_reply_wait"
+                            android:layout_width="0dp"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_island_reply_chip"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:text="@string/quick_reply_wait"
+                            android:textColor="#FF38BDF8"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/chip_reply_ready"
+                            android:layout_width="0dp"
+                            android:layout_height="28dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_island_reply_chip"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:text="@string/quick_reply_ready"
+                            android:textColor="#FF38BDF8"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layout_inline_reply_bar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <com.example.dynamicisland.view.ReplyEditText
+                            android:id="@+id/et_notif_reply"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_island_reply_input"
+                            android:hint="@string/island_reply_hint"
+                            android:imeOptions="actionSend"
+                            android:importantForAutofill="no"
+                            android:inputType="textCapSentences|textAutoCorrect"
+                            android:maxLines="1"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="10dp"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFFFF"
+                            android:textColorHint="#80FFFFFF"
+                            android:textSize="12sp" />
+
+                        <ImageButton
+                            android:id="@+id/btn_notif_reply_send"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_island_action_primary"
+                            android:contentDescription="@string/island_cd_send_reply"
+                            android:src="@drawable/ic_island_send" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
                     <TextView
                         android:id="@+id/btn_notif_open"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="34dp"
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_island_action_primary"
@@ -246,7 +288,7 @@
                     <TextView
                         android:id="@+id/btn_notif_dismiss"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_island_action_secondary"
                         android:clickable="true"
@@ -610,7 +652,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -696,7 +738,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -751,8 +793,8 @@
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:background="@drawable/bg_island_art_placeholder"
                     android:contentDescription="@string/app_name"
                     android:padding="7dp"
@@ -761,23 +803,28 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="@string/island_idle_title"
                         android:textColor="#FFFFFFFF"
                         android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/tv_idle_battery_info"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/island_idle_subtitle"
                         android:textColor="#B3FFFFFF"
                         android:textSize="12sp" />
@@ -786,15 +833,16 @@
                 <TextView
                     android:id="@+id/btn_idle_quick_hub"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_island_action_primary"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                     android:text="@string/island_quick_actions_title"
                     android:textColor="#FF04101A"
                     android:textSize="12sp" />
@@ -802,14 +850,15 @@
                 <TextView
                     android:id="@+id/btn_idle_settings"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_island_action_secondary"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                     android:text="@string/island_open_app"
                     android:textColor="#FFFFFFFF"
                     android:textSize="12sp" />

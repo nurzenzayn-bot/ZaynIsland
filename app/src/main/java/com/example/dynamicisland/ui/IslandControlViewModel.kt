@@ -1,12 +1,16 @@
 package com.example.dynamicisland.ui
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput as CompatRemoteInput
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.MainActivity
@@ -223,6 +227,16 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val replyIntent = Intent(context, DynamicIslandOverlayService::class.java).apply {
+            action = DynamicIslandOverlayService.ACTION_DEMO_REPLY
+        }
+        val mutableFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val replyPendingIntent = PendingIntent.getService(context, 203, replyIntent, mutableFlags)
+
         if (PermissionHelper.hasPostNotificationsPermission(context) &&
             PermissionHelper.hasNotificationListenerPermission(context)
         ) {
@@ -234,15 +248,39 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
             )
             manager.createNotificationChannel(channel)
 
+            val compatRemoteInput = CompatRemoteInput.Builder(DynamicIslandOverlayService.DEMO_REPLY_KEY)
+                .setLabel(context.getString(R.string.island_reply_hint))
+                .build()
+            val replyAction = NotificationCompat.Action.Builder(
+                R.drawable.ic_island_send,
+                context.getString(R.string.island_cd_send_reply),
+                replyPendingIntent
+            )
+                .addRemoteInput(compatRemoteInput)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .build()
+
             val notif = NotificationCompat.Builder(context, DynamicIslandOverlayService.CHANNEL_DEMO_ID)
                 .setSmallIcon(R.drawable.ic_island_bell)
                 .setContentTitle(context.getString(R.string.demo_notification_title))
                 .setContentText(context.getString(R.string.demo_notification_body))
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
+                .addAction(replyAction)
                 .build()
             manager.notify(DEMO_NOTIFICATION_ID, notif)
         } else {
+            val platformRemoteInput = RemoteInput.Builder(DynamicIslandOverlayService.DEMO_REPLY_KEY)
+                .setLabel(context.getString(R.string.island_reply_hint))
+                .build()
+            val platformAction = Notification.Action.Builder(
+                R.drawable.ic_island_send,
+                context.getString(R.string.island_cd_send_reply),
+                replyPendingIntent
+            )
+                .addRemoteInput(platformRemoteInput)
+                .build()
+
             IslandStateBus.postNotification(
                 IslandNotification(
                     key = "local_test_${System.currentTimeMillis()}",
@@ -252,7 +290,9 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
                     text = context.getString(R.string.demo_notification_body),
                     timestampMillis = System.currentTimeMillis(),
                     appIcon = context.getDrawable(R.drawable.ic_island_bell),
-                    contentIntent = pendingIntent
+                    contentIntent = pendingIntent,
+                    replyAction = platformAction,
+                    remoteInput = platformRemoteInput
                 )
             )
         }

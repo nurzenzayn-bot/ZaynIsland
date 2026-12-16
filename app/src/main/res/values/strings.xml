@@ -87,7 +87,9 @@
     <string name="quick_reply_ok">Oke 👍 </string>
     <string name="quick_reply_wait">Sebentar ya</string>
     <string name="quick_reply_ready">Siap!</string>
-    <string name="toast_quick_reply_sent">Balasan cepat terkirim</string>
+    <string name="island_reply_hint">Balas pesan…</string>
+    <string name="island_cd_send_reply">Kirim balasan</string>
+    <string name="toast_quick_reply_sent">Balasan terkirim</string>
 
     <string name="island_timer_title">Timer Langsung</string>
     <string name="island_timer_finished">Waktu Habis!</string>
