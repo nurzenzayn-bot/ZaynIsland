@@ -96,6 +96,8 @@ object AppUpdateManager {
 
     private var activeDownloadJob: Job? = null
     private var lastNotifiedVersionCode: Int = 0
+    @Volatile
+    private var lastCheckedAtMs: Long = 0L
 
     fun normalizeRepoSlug(raw: String): String {
         val cleaned = raw.trim()
@@ -116,6 +118,28 @@ object AppUpdateManager {
         val normalizedOverride = normalizeRepoSlug(override)
         if (normalizedOverride.isNotEmpty()) return normalizedOverride
         return normalizeRepoSlug(BuildConfig.GITHUB_REPOSITORY)
+    }
+
+    suspend fun checkForUpdatesIfStale(
+        context: Context,
+        minIntervalMs: Long = 5 * 60 * 1000L
+    ): AppUpdateStatus {
+        val current = _status.value
+        if (current is AppUpdateStatus.Checking ||
+            current is AppUpdateStatus.ReadyToInstall ||
+            (current is AppUpdateStatus.UpdateAvailable && current.isDownloading)
+        ) {
+            return current
+        }
+        val elapsed = System.currentTimeMillis() - lastCheckedAtMs
+        if (lastCheckedAtMs > 0L && elapsed < minIntervalMs && current !is AppUpdateStatus.Error) {
+            return current
+        }
+        return checkForUpdates(
+            context = context,
+            userInitiated = false,
+            notifyIfFound = true
+        )
     }
 
     suspend fun checkForUpdates(
@@ -151,6 +175,7 @@ object AppUpdateManager {
 
             result.fold(
                 onSuccess = { remoteInfo ->
+                    lastCheckedAtMs = System.currentTimeMillis()
                     if (remoteInfo == null) {
                         val upToDate = AppUpdateStatus.UpToDate(
                             currentVersionName = BuildConfig.VERSION_NAME,
@@ -237,8 +262,12 @@ object AppUpdateManager {
         }
     }
 
-    fun retryInstallIfReady(context: Context): Boolean {
+    fun retryInstallIfReady(
+        context: Context,
+        onlyAfterPermissionGrant: Boolean = false
+    ): Boolean {
         val current = _status.value as? AppUpdateStatus.ReadyToInstall ?: return false
+        if (onlyAfterPermissionGrant && !current.needsInstallPermission) return false
         val apkFile = File(current.apkFilePath)
         if (!apkFile.exists() || apkFile.length() < 64_000L) return false
         if (!canInstallPackages(context)) return false
@@ -269,16 +298,23 @@ object AppUpdateManager {
     }
 
     fun launchApkInstaller(context: Context, apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(installIntent)
+        }.onFailure { err ->
+            _status.value = AppUpdateStatus.Error(
+                message = "Gagal membuka installer APK: ${err.message ?: "Periksa izin instalasi aplikasi tidak dikenal"}",
+                repoSlug = resolveRepoSlug(context)
+            )
         }
-        context.startActivity(installIntent)
     }
 
     private fun isRemoteNewer(remote: AppUpdateInfo): Boolean {
@@ -370,10 +406,14 @@ object AppUpdateManager {
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name", "")
-            if (name.endsWith(".apk", ignoreCase = true)) {
+            if (name.equals("RobitIsland-debug.apk", ignoreCase = true)) {
                 apkUrl = asset.optString("browser_download_url", "")
                 apkSize = asset.optLong("size", 0L)
                 break
+            }
+            if (apkUrl.isBlank() && name.endsWith(".apk", ignoreCase = true)) {
+                apkUrl = asset.optString("browser_download_url", "")
+                apkSize = asset.optLong("size", 0L)
             }
         }
         if (apkUrl.isBlank()) {
@@ -499,15 +539,20 @@ object AppUpdateManager {
         extraHeaders: Map<String, String> = emptyMap()
     ): HttpURLConnection {
         var currentUrl = urlStr
+        val initialHost = URL(urlStr).host
         repeat(6) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val parsedUrl = URL(currentUrl)
+            val sameHost = parsedUrl.host.equals(initialHost, ignoreCase = true)
+            val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 10_000
                 readTimeout = 20_000
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "RobitIsland-Android/${BuildConfig.VERSION_NAME}")
                 setRequestProperty("Cache-Control", "no-cache")
-                extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
+                if (sameHost) {
+                    extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
+                }
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
