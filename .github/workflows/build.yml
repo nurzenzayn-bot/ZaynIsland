@@ -17,8 +17,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Create google-services.json
-        run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" > app/google-services.json
+      - name: Create google-services.json from secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          rm -f app/google-services.json
+
+          if [ -z "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "::warning::Secret GOOGLE_SERVICES_JSON kosong. Build dilanjutkan tanpa konfigurasi Firebase."
+            exit 0
+          fi
+
+          # DITULIS LEWAT ENV VAR, BUKAN INTERPOLASI ${{ }} DI DALAM SHELL.
+          # Interpolasi langsung membuat tanda kutip JSON dimakan oleh shell
+          # sehingga file jadi rusak ("Malformed root json").
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+
+          if python3 -c "import json;json.load(open('app/google-services.json'))" 2>/dev/null; then
+            echo "google-services.json valid ($(wc -c < app/google-services.json) bytes)."
+          else
+            echo "::error::Isi secret GOOGLE_SERVICES_JSON bukan JSON valid."
+            echo "panjang: $(wc -c < app/google-services.json) byte"
+            echo "karakter pertama: [$(head -c 1 app/google-services.json)]"
+            echo "karakter terakhir: [$(tail -c 1 app/google-services.json)]"
+            echo "20 karakter awal: $(head -c 20 app/google-services.json | sed 's/[A-Za-z0-9]/x/g')"
+            exit 1
+          fi
 
 
       - name: Set up JDK 17
