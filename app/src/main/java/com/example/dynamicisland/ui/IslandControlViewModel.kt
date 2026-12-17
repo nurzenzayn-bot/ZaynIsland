@@ -81,13 +81,22 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
     }
     private val permissionFlow = MutableStateFlow(readPermissions(application))
 
+    private val listenerAndMediaFlow = combine(
+        IslandStateBus.isNotificationListenerBound,
+        IslandStateBus.activeMedia,
+        IslandStateBus.activeNotification
+    ) { bound, media, notification ->
+        ListenerMediaBundle(bound, media, notification)
+    }
+
     private val liveActivityFlow = combine(
         IslandStateBus.timerState,
         IslandStateBus.isTorchOn,
         IslandStateBus.mediaVolumePercent,
-        IslandStateBus.robotState
-    ) { timer, torch, volume, robot ->
-        LiveActivityBundle(timer, torch, volume, robot)
+        IslandStateBus.robotState,
+        listenerAndMediaFlow
+    ) { timer, torch, volume, robot, listenerMedia ->
+        LiveActivityBundle(timer, torch, volume, robot, listenerMedia)
     }
 
     val uiState: StateFlow<IslandControlUiState> = combine(
@@ -101,13 +110,13 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
             settings = settings,
             permissions = permissions,
             isOverlayRunning = running,
-            isListenerBound = IslandStateBus.isNotificationListenerBound.value,
+            isListenerBound = live.listenerMedia.isListenerBound,
             batteryState = battery,
             timerState = live.timer,
             isTorchOn = live.torch,
             mediaVolumePercent = live.volume,
-            activeMedia = IslandStateBus.activeMedia.value,
-            activeNotification = IslandStateBus.activeNotification.value,
+            activeMedia = live.listenerMedia.activeMedia,
+            activeNotification = live.listenerMedia.activeNotification,
             robotState = live.robot,
             isHyperOsDevice = PermissionHelper.isXiaomiOrHyperOs()
         )
@@ -128,11 +137,18 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         )
     )
 
+    private data class ListenerMediaBundle(
+        val isListenerBound: Boolean,
+        val activeMedia: IslandMediaState?,
+        val activeNotification: IslandNotification?
+    )
+
     private data class LiveActivityBundle(
         val timer: IslandTimerState,
         val torch: Boolean,
         val volume: Int,
-        val robot: RobotCompanionState
+        val robot: RobotCompanionState,
+        val listenerMedia: ListenerMediaBundle
     )
 
     fun refreshPermissions() {
@@ -297,12 +313,22 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun checkForUpdatesIfStale() {
+        if (!repository.settings.value.autoCheckUpdatesEnabled) return
+        viewModelScope.launch {
+            AppUpdateManager.checkForUpdatesIfStale(getApplication())
+        }
+    }
+
     fun downloadAndInstallUpdate(info: AppUpdateInfo) {
         AppUpdateManager.startDownloadAndInstall(getApplication(), info)
     }
 
-    fun retryPendingApkInstall(): Boolean {
-        return AppUpdateManager.retryInstallIfReady(getApplication())
+    fun retryPendingApkInstall(onlyAfterPermissionGrant: Boolean = false): Boolean {
+        return AppUpdateManager.retryInstallIfReady(
+            context = getApplication(),
+            onlyAfterPermissionGrant = onlyAfterPermissionGrant
+        )
     }
 
     fun patRobot() {
