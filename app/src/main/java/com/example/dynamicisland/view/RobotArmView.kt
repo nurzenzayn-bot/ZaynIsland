@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -30,6 +31,7 @@ class RobotArmView @JvmOverloads constructor(
 
     private var currentGesture: RobotGesture = RobotGesture.IDLE
     private var animPhase: Float = 0f
+    private var lastFrameUptimeMs: Long = 0L
     private var customAccentColor: Int = Color.parseColor("#FF38BDF8")
 
     private val armPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -64,6 +66,9 @@ class RobotArmView @JvmOverloads constructor(
         repeatMode = ValueAnimator.RESTART
         interpolator = LinearInterpolator()
         addUpdateListener { anim ->
+            val now = SystemClock.uptimeMillis()
+            if (now - lastFrameUptimeMs < 33L) return@addUpdateListener
+            lastFrameUptimeMs = now
             animPhase = anim.animatedValue as Float
             invalidate()
         }
