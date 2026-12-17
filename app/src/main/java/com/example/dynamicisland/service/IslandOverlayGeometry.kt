@@ -177,7 +177,7 @@ class IslandOverlayGeometry(
                     IslandDisplayMode.CHARGING -> 98
                     IslandDisplayMode.ACCESSORY -> 96
                     IslandDisplayMode.TIMER -> 144
-                    IslandDisplayMode.QUICK_ACTIONS -> 162
+                    IslandDisplayMode.QUICK_ACTIONS -> 208
                     IslandDisplayMode.ROBOT -> 230
                     IslandDisplayMode.IDLE -> 76
                 }
@@ -187,7 +187,7 @@ class IslandOverlayGeometry(
     }
 
     fun computeExpandedCornerRadiusPx(isFloatingBanner: Boolean): Float {
-        return dpToPx(if (isFloatingBanner) 24 else 28).toFloat()
+        return dpToPx(if (isFloatingBanner) 26 else 32).toFloat()
     }
 
     fun applyWindowPlacement(
