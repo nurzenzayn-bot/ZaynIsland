@@ -29,7 +29,7 @@ jobs:
             exit 0
           fi
 
-          # DITULIS LEWAT ENV VAR, BUKAN INTERPOLASI ${{ }} DI DALAM SHELL.
+          # Ditulis lewat env var, bukan interpolasi secret di dalam perintah shell.
           # Interpolasi langsung membuat tanda kutip JSON dimakan oleh shell
           # sehingga file jadi rusak ("Malformed root json").
           printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
