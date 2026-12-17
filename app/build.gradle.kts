@@ -21,6 +21,14 @@ android {
     versionName = if (ciRunNumber != null) "2.0.$ciRunNumber" else "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Token App Check debug yang tetap. Nilai ini HARUS terdaftar di
+    // Firebase Console > App Check > Apps > (app) > Manage debug tokens.
+    // Bisa ditimpa lewat env var FIREBASE_APPCHECK_DEBUG_TOKEN saat build.
+    val appCheckDebugToken =
+      System.getenv("FIREBASE_APPCHECK_DEBUG_TOKEN")?.takeIf { it.isNotBlank() }
+        ?: "00fdda60-b6d0-4dcb-8b48-7f64c62e3719"
+    buildConfigField("String", "FIREBASE_APPCHECK_DEBUG_TOKEN", "\"$appCheckDebugToken\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

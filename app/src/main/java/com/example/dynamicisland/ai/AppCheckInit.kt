@@ -56,7 +56,11 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            // Urutan prioritas: Intent extra (dari host/AI Studio) -> token tetap di BuildConfig.
+            val tokenFromIntent = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            val debugToken = tokenFromIntent?.takeIf { it.isNotBlank() }
+                ?: BuildConfig.FIREBASE_APPCHECK_DEBUG_TOKEN.takeIf { it.isNotBlank() }
+
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
                 val prefs = appContext.getSharedPreferences(
@@ -66,9 +70,13 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 prefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
-                Log.d(TAG, "App Check debug secret configured successfully.")
+                Log.d(TAG, "App Check debug token configured: $debugToken")
+                Log.d(
+                    TAG,
+                    "Pastikan token ini terdaftar di Firebase Console > App Check > Manage debug tokens."
+                )
             } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
+                Log.w(TAG, "No debug token found in Intent extra or BuildConfig.")
             }
 
             if (!isAppCheckProviderInstalled || !debugToken.isNullOrEmpty()) {
