@@ -697,8 +697,13 @@ class DynamicIslandOverlayService : Service() {
             pillContainer.background = it
         }
 
+        val initialWindowWidth = if (geometry.isLandscapeMode()) {
+            WindowManager.LayoutParams.WRAP_CONTENT
+        } else {
+            WindowManager.LayoutParams.MATCH_PARENT
+        }
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            initialWindowWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -1564,7 +1569,19 @@ class DynamicIslandOverlayService : Service() {
             }
         }
 
-        root.setOnTouchListener(pillGestureListener)
+        root.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_OUTSIDE, MotionEvent.ACTION_DOWN -> {
+                    if (isExpanded) {
+                        collapsePill()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
+        }
         pillContainer.setOnTouchListener(pillGestureListener)
     }
 
@@ -3435,7 +3452,13 @@ class DynamicIslandOverlayService : Service() {
         val neededH = heightPx + marginPx + padV
         val currentW = params.width
         val currentH = params.height
-        val targetW = if (currentW > 0) maxOf(currentW, neededW) else neededW
+        val targetW = if (!geometry.isLandscapeMode()) {
+            WindowManager.LayoutParams.MATCH_PARENT
+        } else if (currentW > 0) {
+            maxOf(currentW, neededW)
+        } else {
+            neededW
+        }
         val targetH = if (currentH > 0) maxOf(currentH, neededH) else neededH
         if (currentW == targetW && currentH == targetH) return false
         params.width = targetW
@@ -3452,18 +3475,13 @@ class DynamicIslandOverlayService : Service() {
         targetPillHeightPx: Int? = null
     ) {
         val params = windowParams ?: return
-        val (nextW, nextH) = if (
-            targetPillWidthPx != null &&
-            targetPillHeightPx != null &&
-            !geometry.isLandscapeMode()
-        ) {
-            val padH = if (::rootTouchCatcher.isInitialized) {
-                rootTouchCatcher.paddingLeft + rootTouchCatcher.paddingRight
-            } else 0
+        val (nextW, nextH) = if (!geometry.isLandscapeMode()) {
             val padV = if (::rootTouchCatcher.isInitialized) {
                 rootTouchCatcher.paddingTop + rootTouchCatcher.paddingBottom
             } else 0
-            (targetPillWidthPx + padH) to (targetPillHeightPx + padV)
+            val portraitH = targetPillHeightPx?.let { it + padV }
+                ?: WindowManager.LayoutParams.WRAP_CONTENT
+            WindowManager.LayoutParams.MATCH_PARENT to portraitH
         } else {
             WindowManager.LayoutParams.WRAP_CONTENT to WindowManager.LayoutParams.WRAP_CONTENT
         }
