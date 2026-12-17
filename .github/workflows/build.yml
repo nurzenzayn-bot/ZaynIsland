@@ -37,12 +37,17 @@ jobs:
           if python3 -c "import json;json.load(open('app/google-services.json'))" 2>/dev/null; then
             echo "google-services.json valid ($(wc -c < app/google-services.json) bytes)."
           else
-            echo "::error::Isi secret GOOGLE_SERVICES_JSON bukan JSON valid."
-            echo "panjang: $(wc -c < app/google-services.json) byte"
-            echo "karakter pertama: [$(head -c 1 app/google-services.json)]"
-            echo "karakter terakhir: [$(tail -c 1 app/google-services.json)]"
-            echo "20 karakter awal: $(head -c 20 app/google-services.json | sed 's/[A-Za-z0-9]/x/g')"
-            exit 1
+            echo "Isi secret bukan JSON mentah. Mencoba decode base64..."
+            if printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n ' | base64 -d > app/google-services.json 2>/dev/null \
+               && python3 -c "import json;json.load(open('app/google-services.json'))" 2>/dev/null; then
+              echo "google-services.json valid setelah decode base64 ($(wc -c < app/google-services.json) bytes)."
+            else
+              echo "::error::Isi secret GOOGLE_SERVICES_JSON bukan JSON valid, dan bukan base64 dari JSON valid."
+              echo "panjang: $(wc -c < app/google-services.json) byte"
+              echo "karakter pertama: [$(head -c 1 app/google-services.json)]"
+              echo "karakter terakhir: [$(tail -c 1 app/google-services.json)]"
+              exit 1
+            fi
           fi
 
 
