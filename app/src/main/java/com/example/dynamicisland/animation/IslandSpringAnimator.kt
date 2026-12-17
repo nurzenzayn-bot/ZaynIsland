@@ -112,7 +112,10 @@ class IslandSpringAnimator {
             this.interpolator = TimeInterpolator { linear -> springInterpolator.getInterpolation(linear) }
             addUpdateListener { anim ->
                 val springProgress = anim.animatedValue as Float
-                val linearProgress = anim.animatedFraction
+                // Fraksi linear asli (0..1) — BUKAN animatedFraction, karena nilai itu sudah
+                // dikalikan interpolator spring sehingga crossfade ikut memantul / tersendat.
+                val linearProgress = (anim.currentPlayTime.toFloat() / durationMs.toFloat())
+                    .coerceIn(0f, 1f)
 
                 val currentW = (startWidth + (targetWidthPx - startWidth) * springProgress)
                     .roundToInt()
@@ -305,7 +308,8 @@ class IslandSpringAnimator {
         pillBackground: GradientDrawable?,
         targetWidthPx: Int,
         targetHeightPx: Int,
-        durationMs: Long = 280L
+        durationMs: Long = 280L,
+        onComplete: (() -> Unit)? = null
     ) {
         if (morphAnimator?.isRunning == true || bannerAnimator?.isRunning == true) return
         compactSizeAnimator?.cancel()
@@ -336,6 +340,7 @@ class IslandSpringAnimator {
                     layoutParams.height = targetHeightPx
                     pillContainer.layoutParams = layoutParams
                     pillBackground?.cornerRadius = minOf(targetWidthPx, targetHeightPx) / 2f
+                    onComplete?.invoke()
                 }
             })
             start()

@@ -1870,7 +1870,17 @@ class DynamicIslandOverlayService : Service() {
                 )
                 val targetH = geometry.computeCompactHeightPx(settings, hasSecondaryBadge)
                 if (pillContainer.layoutParams?.width != targetW || pillContainer.layoutParams?.height != targetH) {
-                    springAnimator.animateCompactSize(pillContainer, pillBackground, targetW, targetH)
+                    lockWindowSizeForMorph(
+                        maxOf(targetW, pillContainer.layoutParams?.width ?: targetW),
+                        maxOf(targetH, pillContainer.layoutParams?.height ?: targetH)
+                    )
+                    springAnimator.animateCompactSize(
+                        pillContainer,
+                        pillBackground,
+                        targetW,
+                        targetH,
+                        onComplete = { unlockWindowSize() }
+                    )
                 }
             }
         }
@@ -2877,6 +2887,7 @@ class DynamicIslandOverlayService : Service() {
         } else {
             val inactiveCompact = if (geometry.isLandscapeMode()) compactLayout else compactLandscapeLayout
             inactiveCompact.visibility = View.GONE
+            lockWindowSizeForMorph(targetW, targetH)
             springAnimator.animateMorph(
                 pillContainer = pillContainer,
                 pillBackground = pillBackground,
@@ -2885,7 +2896,8 @@ class DynamicIslandOverlayService : Service() {
                 targetWidthPx = targetW,
                 targetHeightPx = targetH,
                 targetCornerRadiusPx = targetRadius,
-                expanding = true
+                expanding = true,
+                onComplete = { unlockWindowSize() }
             )
         }
     }
@@ -2929,6 +2941,7 @@ class DynamicIslandOverlayService : Service() {
         val targetRadius = minOf(targetW, targetH) / 2f
 
         val finalizeCompactWindow = {
+            unlockWindowSize()
             windowParams?.let { params ->
                 geometry.applyWindowPlacement(
                     params = params,
@@ -2974,6 +2987,10 @@ class DynamicIslandOverlayService : Service() {
 
         val inactiveCompact = if (geometry.isLandscapeMode()) compactLayout else compactLandscapeLayout
         inactiveCompact.visibility = View.GONE
+        lockWindowSizeForMorph(
+            maxOf(pillContainer.width, targetW),
+            maxOf(pillContainer.height, targetH)
+        )
         springAnimator.animateMorph(
             pillContainer = pillContainer,
             pillBackground = pillBackground,
@@ -3040,6 +3057,7 @@ class DynamicIslandOverlayService : Service() {
                 targetCornerRadiusPx = targetRadius
             )
         } else {
+            lockWindowSizeForMorph(targetW, targetH)
             springAnimator.animateMorph(
                 pillContainer = pillContainer,
                 pillBackground = pillBackground,
@@ -3049,7 +3067,8 @@ class DynamicIslandOverlayService : Service() {
                 targetHeightPx = targetH,
                 targetCornerRadiusPx = targetRadius,
                 expanding = true,
-                durationMs = 320L
+                durationMs = 320L,
+                onComplete = { unlockWindowSize() }
             )
         }
     }
@@ -3162,6 +3181,36 @@ class DynamicIslandOverlayService : Service() {
         } catch (_: Exception) {
             // Safe guard if window is detaching.
         }
+    }
+
+    /**
+     * Window ini WRAP_CONTENT, jadi setiap perubahan ukuran pill memaksa WindowManager
+     * melakukan relayout + resize surface lewat binder — puluhan kali per animasi.
+     * Itu penyebab utama animasi terasa "patah-patah".
+     *
+     * Solusinya: kunci ukuran window ke ukuran terbesar (plus margin untuk overshoot spring)
+     * selama morph, sehingga animasi berjalan penuh di dalam surface yang sudah stabil.
+     */
+    private fun lockWindowSizeForMorph(widthPx: Int, heightPx: Int) {
+        val params = windowParams ?: return
+        val targetW = (widthPx * 1.08f).toInt()
+        val targetH = (heightPx * 1.08f).toInt()
+        if (params.width == targetW && params.height == targetH) return
+        params.width = targetW
+        params.height = targetH
+        updateLayoutSafely()
+    }
+
+    private fun unlockWindowSize() {
+        val params = windowParams ?: return
+        if (params.width == WindowManager.LayoutParams.WRAP_CONTENT &&
+            params.height == WindowManager.LayoutParams.WRAP_CONTENT
+        ) {
+            return
+        }
+        params.width = WindowManager.LayoutParams.WRAP_CONTENT
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        updateLayoutSafely()
     }
 
     private fun startAntiBurnInLoop() {
