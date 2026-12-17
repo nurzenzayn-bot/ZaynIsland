@@ -60,12 +60,18 @@ jobs:
           java-version: '17'
 
       - name: Restore persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+          set -euo pipefail
+          if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+            echo "Restored persistent debug.keystore from GitHub Secret."
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Restored persistent debug.keystore from repository."
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
+          else
+            keytool -genkeypair -noprompt \
               -keystore debug.keystore \
               -storepass android \
               -alias androiddebugkey \
@@ -73,7 +79,15 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -dname "CN=Robit Island,O=ZaynIsland,C=ID"
+            base64 -w 0 debug.keystore > debug.keystore.base64
+            if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add debug.keystore.base64
+              git commit -m "chore(ci): simpan debug.keystore permanen untuk auto-update [skip ci]" || true
+              git push origin HEAD:main || true
+            fi
           fi
           keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256" || true
 
@@ -190,14 +204,18 @@ jobs:
           if-no-files-found: error
 
       - name: Publish direct APK & Update Manifest to GitHub Releases
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-debug"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete-asset "$TAG" DynamicIsland-debug.apk -y >/dev/null 2>&1 || true
             gh release upload "$TAG" dist/RobitIsland-debug.apk dist/update-info.json --clobber
-            gh release edit "$TAG" --title "Robit Island Debug APK (Latest)" --notes-file dist/release-notes.md
+            gh release edit "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "Robit Island Debug APK (Latest)" \
+              --notes-file dist/release-notes.md
           else
             gh release create "$TAG" dist/RobitIsland-debug.apk dist/update-info.json \
               --target "$GITHUB_SHA" \
