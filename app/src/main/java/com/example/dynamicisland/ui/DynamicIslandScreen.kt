@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -48,7 +50,6 @@ import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Layers
@@ -57,12 +58,10 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
@@ -71,7 +70,6 @@ import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.Widgets
@@ -99,11 +97,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,6 +141,7 @@ import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.PureBlackPill
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -264,23 +265,48 @@ fun DynamicIslandScreen(
                 ),
             contentAlignment = Alignment.TopCenter
         ) {
-            LazyColumn(
+            val tabs = remember { SettingsTabGroup.entries }
+            val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+            val tabScope = rememberCoroutineScope()
+            val accentColor = Color(uiState.settings.robotThemeColor.colorInt)
+
+            val missingCriticalPerm = !uiState.permissions.hasOverlayPermission ||
+                !uiState.permissions.hasNotificationPermission
+            val hasUpdateReady = updateStatus is AppUpdateStatus.UpdateAvailable ||
+                updateStatus is AppUpdateStatus.ReadyToInstall
+            val robitActive = uiState.timerState.isActive || uiState.isTorchOn
+
+            val tabBadges = remember(missingCriticalPerm, hasUpdateReady, robitActive) {
+                mapOf(
+                    SettingsTabGroup.ROBIT to if (robitActive) ElectricCyan else null,
+                    SettingsTabGroup.SYSTEM to when {
+                        hasUpdateReady -> EmeraldGlow
+                        missingCriticalPerm -> AmberWarning
+                        else -> null
+                    }
+                )
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 12.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 28.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .widthIn(max = 640.dp)
             ) {
-                item(key = "header") {
-                    HeaderSection(isRunning = uiState.isOverlayRunning)
-                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = innerPadding.calculateTopPadding() + 10.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HeaderSection(
+                        isRunning = uiState.isOverlayRunning,
+                        onToggleStatus = { onToggleOverlay(!uiState.isOverlayRunning) }
+                    )
 
-                item(key = "update_banner") {
                     AppUpdateAvailableBanner(
                         updateStatus = updateStatus,
                         onOpenDetails = { manualOpenUpdateDialog = true },
@@ -288,147 +314,223 @@ fun DynamicIslandScreen(
                         onGrantInstallPermission = onGrantInstallPermission,
                         onRetryInstall = onRetryApkInstall
                     )
-                }
 
-                item(key = "preview_stage") {
-                    InteractiveIslandPreviewCard(
-                        settings = uiState.settings,
-                        batteryLevel = uiState.batteryState.level,
-                        robotState = uiState.robotState
+                    SlidingPillTabBar(
+                        tabs = tabs,
+                        pagerState = pagerState,
+                        accentColor = accentColor,
+                        badgeColors = tabBadges,
+                        onSelectTab = { tab ->
+                            tabScope.launch {
+                                pagerState.animateScrollToPage(tab.index)
+                            }
+                        }
                     )
                 }
 
-                item(key = "master_toggle") {
-                    MasterToggleCard(
-                        isEnabled = uiState.isOverlayRunning,
-                        hasOverlayPermission = uiState.permissions.hasOverlayPermission,
-                        onToggle = onToggleOverlay
-                    )
-                }
+                Spacer(modifier = Modifier.height(10.dp))
 
-                item(key = "robot_assistant") {
-                    RobotAssistantCard(
-                        robotState = uiState.robotState,
-                        robotThemeColor = uiState.settings.robotThemeColor,
-                        isRobotEnabled = uiState.settings.robotCompanionEnabled,
-                        isOverlayRunning = uiState.isOverlayRunning,
-                        onToggleEnabled = onToggleRobotCompanion,
-                        onPatRobot = onPatRobot,
-                        onWaveRobot = onWaveRobot,
-                        onAskRobot = onAskRobot,
-                        onVoiceToRobit = onStartVoiceToRobit,
-                        onOpenInOverlay = onOpenRobotInOverlay
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { page ->
+                    val pageContentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 4.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 28.dp
                     )
-                }
 
-                item(key = "appearance_studio") {
-                    AppearanceStudioCard(
-                        settings = uiState.settings,
-                        onThemeColorChange = onRobotThemeColorChange,
-                        onBorderStyleChange = onCapsuleBorderStyleChange,
-                        onToggleAlbumGlow = onToggleAlbumGlow,
-                        onToggleAutoHideFullscreen = onToggleAutoHideFullscreen,
-                        onToggleRobitVoice = onToggleRobitVoice
-                    )
-                }
+                    when (tabs[page]) {
+                        SettingsTabGroup.HOME -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = pageContentPadding,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item(key = "master_toggle") {
+                                    MasterToggleCard(
+                                        isEnabled = uiState.isOverlayRunning,
+                                        hasOverlayPermission = uiState.permissions.hasOverlayPermission,
+                                        onToggle = onToggleOverlay
+                                    )
+                                }
 
-                item(key = "live_hub") {
-                    LiveActivityHubCard(
-                        isOverlayRunning = uiState.isOverlayRunning,
-                        timerState = uiState.timerState,
-                        isTorchOn = uiState.isTorchOn,
-                        onStartTimer = onStartLiveTimer,
-                        onStartPomodoro = onStartPomodoro,
-                        onNextPomodoroPhase = onNextPomodoroPhase,
-                        onToggleTimerPause = onToggleLiveTimerPause,
-                        onAddTimerMinute = onAddLiveTimerMinute,
-                        onStopTimer = onStopLiveTimer,
-                        onToggleTorch = onToggleTorch,
-                        onOpenQuickActions = onOpenQuickActions
-                    )
-                }
+                                item(key = "preview_stage") {
+                                    InteractiveIslandPreviewCard(
+                                        settings = uiState.settings,
+                                        batteryLevel = uiState.batteryState.level,
+                                        robotState = uiState.robotState
+                                    )
+                                }
 
-                item(key = "battery_haptic") {
-                    BatteryGuardAndHapticCard(
-                        settings = uiState.settings,
-                        onToggleBatteryAlerts = onToggleBatteryAlerts,
-                        onLowBatteryThresholdChange = onLowBatteryThresholdChange,
-                        onToggleFullBatteryAlert = onToggleFullBatteryAlert,
-                        onTogglePomodoroAutoContinue = onTogglePomodoroAutoContinue,
-                        onToggleHapticFeedback = onToggleHapticFeedback
-                    )
-                }
+                                item(key = "live_tester") {
+                                    LiveTesterCard(
+                                        isOverlayRunning = uiState.isOverlayRunning,
+                                        onSendTestNotification = onSendTestNotification,
+                                        onSimulateCharging = onSimulateCharging,
+                                        onSimulateBatteryAlert = onSimulateBatteryAlert,
+                                        onSimulateCall = onSimulateCall,
+                                        onSimulateNavigation = onSimulateNavigation,
+                                        onSimulateDownload = onSimulateDownload,
+                                        onOpenQuickActions = onOpenQuickActions,
+                                        onStartQuickTimer = { onStartLiveTimer(60, "Timer 1 Menit") },
+                                        onStartPomodoro = { onStartPomodoro(25, 5) },
+                                        onToggleLiveExpand = onToggleLiveExpand
+                                    )
+                                }
+                            }
+                        }
 
-                item(key = "app_update") {
-                    AppUpdateCard(
-                        updateStatus = updateStatus,
-                        autoCheckEnabled = uiState.settings.autoCheckUpdatesEnabled,
-                        githubRepoOverride = uiState.settings.githubRepoOverride,
-                        onToggleAutoCheck = onToggleAutoCheckUpdates,
-                        onSaveRepoOverride = onSaveGithubRepoOverride,
-                        onCheckNow = onCheckUpdatesNow,
-                        onDownloadAndInstall = onDownloadAndInstallUpdate,
-                        onGrantInstallPermission = onGrantInstallPermission,
-                        onRetryInstall = onRetryApkInstall,
-                        onOpenDialog = { manualOpenUpdateDialog = true }
-                    )
-                }
+                        SettingsTabGroup.ROBIT -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = pageContentPadding,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item(key = "robot_assistant") {
+                                    RobotAssistantCard(
+                                        robotState = uiState.robotState,
+                                        robotThemeColor = uiState.settings.robotThemeColor,
+                                        isRobotEnabled = uiState.settings.robotCompanionEnabled,
+                                        isOverlayRunning = uiState.isOverlayRunning,
+                                        onToggleEnabled = onToggleRobotCompanion,
+                                        onPatRobot = onPatRobot,
+                                        onWaveRobot = onWaveRobot,
+                                        onAskRobot = onAskRobot,
+                                        onVoiceToRobit = onStartVoiceToRobit,
+                                        onOpenInOverlay = onOpenRobotInOverlay
+                                    )
+                                }
 
-                item(key = "permissions") {
-                    PermissionsOnboardingCard(
-                        permissions = uiState.permissions,
-                        isHyperOsDevice = uiState.isHyperOsDevice,
-                        onRequestOverlay = onRequestOverlayPermission,
-                        onRequestNotificationAccess = onRequestNotificationListenerPermission,
-                        onRequestAccessibility = onRequestAccessibilityPermission,
-                        onRequestPostNotifications = onRequestPostNotificationPermission,
-                        onOpenHyperOsSettings = onOpenHyperOsAppSettings
-                    )
-                }
+                                item(key = "live_hub") {
+                                    LiveActivityHubCard(
+                                        isOverlayRunning = uiState.isOverlayRunning,
+                                        timerState = uiState.timerState,
+                                        isTorchOn = uiState.isTorchOn,
+                                        onStartTimer = onStartLiveTimer,
+                                        onStartPomodoro = onStartPomodoro,
+                                        onNextPomodoroPhase = onNextPomodoroPhase,
+                                        onToggleTimerPause = onToggleLiveTimerPause,
+                                        onAddTimerMinute = onAddLiveTimerMinute,
+                                        onStopTimer = onStopLiveTimer,
+                                        onToggleTorch = onToggleTorch,
+                                        onOpenQuickActions = onOpenQuickActions
+                                    )
+                                }
+                            }
+                        }
 
-                item(key = "geometry_studio") {
-                    GeometryStudioCard(
-                        settings = uiState.settings,
-                        onOffsetXChange = onOffsetXChange,
-                        onOffsetYChange = onOffsetYChange,
-                        onWidthChange = onWidthChange,
-                        onHeightChange = onHeightChange,
-                        onApplyCenterPreset = onApplyCenterPreset,
-                        onApplyLeftPreset = onApplyLeftPreset,
-                        onApplyMiniPreset = onApplyMiniPreset,
-                        onApplyBelowStatusBarPreset = onApplyBelowStatusBarPreset,
-                        onResetGeometry = onResetGeometry
-                    )
-                }
+                        SettingsTabGroup.APPEARANCE -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = pageContentPadding,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item(key = "appearance_studio") {
+                                    AppearanceStudioCard(
+                                        settings = uiState.settings,
+                                        onThemeColorChange = onRobotThemeColorChange,
+                                        onBorderStyleChange = onCapsuleBorderStyleChange,
+                                        onToggleAlbumGlow = onToggleAlbumGlow,
+                                        onToggleAmoledAntiBurnIn = onToggleAmoledAntiBurnIn
+                                    )
+                                }
 
-                item(key = "features") {
-                    FeatureTogglesCard(
-                        settings = uiState.settings,
-                        onToggleShowNotifications = onToggleShowNotifications,
-                        onToggleShowMedia = onToggleShowMedia,
-                        onToggleShowCharging = onToggleShowCharging,
-                        onToggleAutoHideIdle = onToggleAutoHideIdle,
-                        onToggleGestures = onToggleGestures,
-                        onToggleDragMode = onToggleDragMode,
-                        onToggleAmoledAntiBurnIn = onToggleAmoledAntiBurnIn,
-                        onToggleRobotCompanion = onToggleRobotCompanion
-                    )
-                }
+                                item(key = "geometry_studio") {
+                                    GeometryStudioCard(
+                                        settings = uiState.settings,
+                                        onOffsetXChange = onOffsetXChange,
+                                        onOffsetYChange = onOffsetYChange,
+                                        onWidthChange = onWidthChange,
+                                        onHeightChange = onHeightChange,
+                                        onApplyCenterPreset = onApplyCenterPreset,
+                                        onApplyLeftPreset = onApplyLeftPreset,
+                                        onApplyMiniPreset = onApplyMiniPreset,
+                                        onApplyBelowStatusBarPreset = onApplyBelowStatusBarPreset,
+                                        onResetGeometry = onResetGeometry
+                                    )
+                                }
+                            }
+                        }
 
-                item(key = "live_tester") {
-                    LiveTesterCard(
-                        isOverlayRunning = uiState.isOverlayRunning,
-                        onSendTestNotification = onSendTestNotification,
-                        onSimulateCharging = onSimulateCharging,
-                        onSimulateBatteryAlert = onSimulateBatteryAlert,
-                        onSimulateCall = onSimulateCall,
-                        onSimulateNavigation = onSimulateNavigation,
-                        onSimulateDownload = onSimulateDownload,
-                        onOpenQuickActions = onOpenQuickActions,
-                        onStartQuickTimer = { onStartLiveTimer(60, "Timer 1 Menit") },
-                        onStartPomodoro = { onStartPomodoro(25, 5) },
-                        onToggleLiveExpand = onToggleLiveExpand
-                    )
+                        SettingsTabGroup.FEATURES -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = pageContentPadding,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item(key = "modules_media") {
+                                    ModulesAndMediaCard(
+                                        settings = uiState.settings,
+                                        onToggleRobotCompanion = onToggleRobotCompanion,
+                                        onToggleRobitVoice = onToggleRobitVoice,
+                                        onToggleShowNotifications = onToggleShowNotifications,
+                                        onToggleShowMedia = onToggleShowMedia,
+                                        onToggleShowCharging = onToggleShowCharging
+                                    )
+                                }
+
+                                item(key = "behavior_gestures") {
+                                    BehaviorAndGesturesCard(
+                                        settings = uiState.settings,
+                                        onToggleGestures = onToggleGestures,
+                                        onToggleDragMode = onToggleDragMode,
+                                        onToggleAutoHideFullscreen = onToggleAutoHideFullscreen,
+                                        onToggleAutoHideIdle = onToggleAutoHideIdle
+                                    )
+                                }
+
+                                item(key = "battery_haptic") {
+                                    BatteryGuardAndHapticCard(
+                                        settings = uiState.settings,
+                                        onToggleBatteryAlerts = onToggleBatteryAlerts,
+                                        onLowBatteryThresholdChange = onLowBatteryThresholdChange,
+                                        onToggleFullBatteryAlert = onToggleFullBatteryAlert,
+                                        onTogglePomodoroAutoContinue = onTogglePomodoroAutoContinue,
+                                        onToggleHapticFeedback = onToggleHapticFeedback
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsTabGroup.SYSTEM -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = pageContentPadding,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item(key = "permissions") {
+                                    PermissionsOnboardingCard(
+                                        permissions = uiState.permissions,
+                                        isHyperOsDevice = uiState.isHyperOsDevice,
+                                        onRequestOverlay = onRequestOverlayPermission,
+                                        onRequestNotificationAccess = onRequestNotificationListenerPermission,
+                                        onRequestAccessibility = onRequestAccessibilityPermission,
+                                        onRequestPostNotifications = onRequestPostNotificationPermission,
+                                        onOpenHyperOsSettings = onOpenHyperOsAppSettings
+                                    )
+                                }
+
+                                item(key = "app_update") {
+                                    AppUpdateCard(
+                                        updateStatus = updateStatus,
+                                        autoCheckEnabled = uiState.settings.autoCheckUpdatesEnabled,
+                                        githubRepoOverride = uiState.settings.githubRepoOverride,
+                                        onToggleAutoCheck = onToggleAutoCheckUpdates,
+                                        onSaveRepoOverride = onSaveGithubRepoOverride,
+                                        onCheckNow = onCheckUpdatesNow,
+                                        onDownloadAndInstall = onDownloadAndInstallUpdate,
+                                        onGrantInstallPermission = onGrantInstallPermission,
+                                        onRetryInstall = onRetryApkInstall,
+                                        onOpenDialog = { manualOpenUpdateDialog = true }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -436,7 +538,10 @@ fun DynamicIslandScreen(
 }
 
 @Composable
-private fun HeaderSection(isRunning: Boolean) {
+private fun HeaderSection(
+    isRunning: Boolean,
+    onToggleStatus: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -457,6 +562,11 @@ private fun HeaderSection(isRunning: Boolean) {
         }
 
         Surface(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(onClick = onToggleStatus)
+                .testTag("header_status_pill"),
             color = if (isRunning) EmeraldGlow.copy(alpha = 0.16f) else ObsidianSurfaceVariant,
             shape = RoundedCornerShape(999.dp),
             border = BorderStroke(
@@ -2095,8 +2205,7 @@ private fun AppearanceStudioCard(
     onThemeColorChange: (RobotThemeColor) -> Unit,
     onBorderStyleChange: (CapsuleBorderStyle) -> Unit,
     onToggleAlbumGlow: (Boolean) -> Unit,
-    onToggleAutoHideFullscreen: (Boolean) -> Unit,
-    onToggleRobitVoice: (Boolean) -> Unit
+    onToggleAmoledAntiBurnIn: (Boolean) -> Unit
 ) {
     val activeAccent = Color(settings.robotThemeColor.colorInt)
 
@@ -2233,7 +2342,7 @@ private fun AppearanceStudioCard(
 
             HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
 
-            FeatureSwitchRow(
+            SettingsFeatureSwitchRow(
                 icon = Icons.Rounded.AutoAwesome,
                 title = stringResource(R.string.feature_album_glow),
                 subtitle = stringResource(R.string.feature_album_glow_desc),
@@ -2244,24 +2353,13 @@ private fun AppearanceStudioCard(
 
             HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
 
-            FeatureSwitchRow(
-                icon = Icons.Rounded.FullscreenExit,
-                title = stringResource(R.string.feature_auto_hide_fullscreen),
-                subtitle = stringResource(R.string.feature_auto_hide_fullscreen_desc),
-                checked = settings.autoHideFullscreenEnabled,
-                testTag = "switch_feature_autohide_fullscreen",
-                onCheckedChange = onToggleAutoHideFullscreen
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.RecordVoiceOver,
-                title = stringResource(R.string.feature_robit_voice),
-                subtitle = stringResource(R.string.feature_robit_voice_desc),
-                checked = settings.robitVoiceEnabled,
-                testTag = "switch_feature_robit_voice",
-                onCheckedChange = onToggleRobitVoice
+            SettingsFeatureSwitchRow(
+                icon = Icons.Rounded.Brightness4,
+                title = stringResource(R.string.feature_amoled_burn_in),
+                subtitle = stringResource(R.string.feature_amoled_burn_in_desc),
+                checked = settings.amoledAntiBurnInEnabled,
+                testTag = "switch_feature_amoled_burn_in",
+                onCheckedChange = onToggleAmoledAntiBurnIn
             )
         }
     }
@@ -2751,172 +2849,6 @@ private fun GeometrySliderRow(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FeatureTogglesCard(
-    settings: IslandSettings,
-    onToggleShowNotifications: (Boolean) -> Unit,
-    onToggleShowMedia: (Boolean) -> Unit,
-    onToggleShowCharging: (Boolean) -> Unit,
-    onToggleAutoHideIdle: (Boolean) -> Unit,
-    onToggleGestures: (Boolean) -> Unit,
-    onToggleDragMode: (Boolean) -> Unit,
-    onToggleAmoledAntiBurnIn: (Boolean) -> Unit,
-    onToggleRobotCompanion: (Boolean) -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.section_features),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.SmartToy,
-                title = stringResource(R.string.feature_robot_companion),
-                subtitle = stringResource(R.string.feature_robot_companion_desc),
-                checked = settings.robotCompanionEnabled,
-                testTag = "switch_feature_robot_companion",
-                onCheckedChange = onToggleRobotCompanion
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.NotificationsActive,
-                title = stringResource(R.string.feature_notifications),
-                subtitle = stringResource(R.string.feature_notifications_desc),
-                checked = settings.showNotifications,
-                testTag = "switch_feature_notifications",
-                onCheckedChange = onToggleShowNotifications
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.MusicNote,
-                title = stringResource(R.string.feature_media),
-                subtitle = stringResource(R.string.feature_media_desc),
-                checked = settings.showMediaControls,
-                testTag = "switch_feature_media",
-                onCheckedChange = onToggleShowMedia
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.BatteryChargingFull,
-                title = stringResource(R.string.feature_charging),
-                subtitle = stringResource(R.string.feature_charging_desc),
-                checked = settings.showChargingIndicator,
-                testTag = "switch_feature_charging",
-                onCheckedChange = onToggleShowCharging
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.Brightness4,
-                title = stringResource(R.string.feature_amoled_burn_in),
-                subtitle = stringResource(R.string.feature_amoled_burn_in_desc),
-                checked = settings.amoledAntiBurnInEnabled,
-                testTag = "switch_feature_amoled_burn_in",
-                onCheckedChange = onToggleAmoledAntiBurnIn
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.TouchApp,
-                title = stringResource(R.string.feature_gestures),
-                subtitle = stringResource(R.string.feature_gestures_desc),
-                checked = settings.gestureControlsEnabled,
-                testTag = "switch_feature_gestures",
-                onCheckedChange = onToggleGestures
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.OpenWith,
-                title = stringResource(R.string.feature_drag_mode),
-                subtitle = stringResource(R.string.feature_drag_mode_desc),
-                checked = settings.dragToRepositionEnabled,
-                testTag = "switch_feature_drag_mode",
-                onCheckedChange = onToggleDragMode
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            FeatureSwitchRow(
-                icon = Icons.Rounded.VisibilityOff,
-                title = stringResource(R.string.feature_auto_hide),
-                subtitle = stringResource(R.string.feature_auto_hide_desc),
-                checked = settings.autoHideWhenIdle,
-                testTag = "switch_feature_autohide",
-                onCheckedChange = onToggleAutoHideIdle
-            )
-        }
-    }
-}
-
-@Composable
-private fun FeatureSwitchRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    testTag: String,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (checked) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag),
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF04101A),
-                checkedTrackColor = ElectricCyan,
-                uncheckedTrackColor = ObsidianSurfaceVariant
-            )
-        )
     }
 }
 

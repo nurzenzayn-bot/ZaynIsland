@@ -220,4 +220,15 @@
     <string name="update_whats_new_title">Keterangan Pembaruan:</string>
     <string name="update_notif_title">Update Robit Island Tersedia</string>
     <string name="update_repo_hint">owner/nama-repo (otomatis terisi saat build GitHub)</string>
+
+    <!-- Grouped Settings Tabs -->
+    <string name="tab_home">Beranda</string>
+    <string name="tab_robit">ROBIT</string>
+    <string name="tab_appearance">Tampilan</string>
+    <string name="tab_features">Fitur</string>
+    <string name="tab_system">Sistem</string>
+    <string name="section_features_modules">Modul &amp; Media Live</string>
+    <string name="features_modules_subtitle">Aktifkan modul yang ingin ditampilkan secara langsung di Robit Island</string>
+    <string name="section_features_behavior">Gestur &amp; Perilaku Layar</string>
+    <string name="features_behavior_subtitle">Atur kontrol sentuhan, posisi seret bebas, dan mode layar penuh</string>
 </resources>
