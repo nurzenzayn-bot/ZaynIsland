@@ -175,4 +175,49 @@
     <string name="robot_btn_wave">Sapa ROBIT</string>
     <string name="robot_btn_open_overlay">Buka di Kapsul</string>
     <string name="robot_btn_voice">Bicara</string>
+
+    <!-- v2.1: Pomodoro, Smart Battery Guard, Spectrum Media, Quick Settings Tile & Haptic -->
+    <string name="qs_tile_label">Robit Island</string>
+    <string name="qs_tile_active">Aktif</string>
+    <string name="qs_tile_inactive">Nonaktif</string>
+    <string name="island_pomodoro_focus_25m">Fokus 25m</string>
+    <string name="island_pomodoro_start_break">Mulai Istirahat</string>
+    <string name="island_pomodoro_next_focus">Lanjut Fokus</string>
+    <string name="island_battery_low_title">Baterai Lemah</string>
+    <string name="island_battery_low_desc">Segera isi daya agar aktivitas tidak terganggu</string>
+    <string name="island_battery_full_title">Baterai Penuh 100%</string>
+    <string name="island_battery_full_desc">Siap dicabut agar sel baterai tetap awet</string>
+    <string name="section_battery_haptic">Penjaga Baterai &amp; Getar Haptic</string>
+    <string name="battery_haptic_subtitle">Notifikasi otomatis baterai lemah/penuh, auto-siklus Pomodoro, dan umpan balik taktil</string>
+    <string name="feature_battery_alerts">Notifikasi Baterai Lemah Otomatis</string>
+    <string name="feature_battery_alerts_desc">Peringatkan di kapsul &amp; oleh ROBIT saat daya turun ke batas</string>
+    <string name="feature_full_battery_alert">Notifikasi Baterai Penuh 100%</string>
+    <string name="feature_full_battery_alert_desc">Beri tahu saat pengisian penuh agar tidak overcharge</string>
+    <string name="feature_haptic_feedback">Umpan Balik Getar Haptic</string>
+    <string name="feature_haptic_feedback_desc">Getaran taktil halus saat melebar, mengetuk tombol, dan pengingat ROBIT</string>
+    <string name="feature_pomodoro_auto">Lanjut Fase Pomodoro Otomatis</string>
+    <string name="feature_pomodoro_auto_desc">Otomatis lanjut ke fase istirahat atau fokus berikutnya setelah selesai</string>
+    <string name="test_btn_pomodoro">Mulai Pomodoro 25/5</string>
+    <string name="test_btn_battery_low">Simulasi Baterai 15%</string>
+    <string name="test_btn_battery_full">Simulasi Penuh 100%</string>
+
+    <!-- In-App Auto Update via GitHub Releases -->
+    <string name="update_channel_name">Pembaruan Aplikasi</string>
+    <string name="update_channel_desc">Memberi tahu ketika build APK baru tersedia di GitHub Actions</string>
+    <string name="section_app_update">Pembaruan Otomatis GitHub</string>
+    <string name="app_update_subtitle">Cek rilis build terbaru dari GitHub Actions &amp; pasang langsung tanpa uninstall</string>
+    <string name="feature_auto_update_check">Cek Pembaruan Otomatis</string>
+    <string name="feature_auto_update_check_desc">Periksa build baru secara otomatis saat membuka aplikasi atau berjalan di latar belakang</string>
+    <string name="update_btn_check">Cek Update Sekarang</string>
+    <string name="update_btn_download_install">Unduh &amp; Pasang Update</string>
+    <string name="update_btn_later">Nanti Saja</string>
+    <string name="update_btn_install_apk">Pasang APK Sekarang</string>
+    <string name="update_btn_grant_install_perm">Izinkan Pasang Aplikasi</string>
+    <string name="update_status_checking">Memeriksa pembaruan di GitHub…</string>
+    <string name="update_status_up_to_date">Aplikasi sudah versi terbaru</string>
+    <string name="update_status_available">Versi baru tersedia!</string>
+    <string name="update_dialog_title">Pembaruan Tersedia</string>
+    <string name="update_whats_new_title">Keterangan Pembaruan:</string>
+    <string name="update_notif_title">Update Robit Island Tersedia</string>
+    <string name="update_repo_hint">owner/nama-repo (otomatis terisi saat build GitHub)</string>
 </resources>

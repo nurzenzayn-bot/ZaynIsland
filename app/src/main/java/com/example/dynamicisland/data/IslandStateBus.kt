@@ -1,5 +1,6 @@
 package com.example.dynamicisland.data
 
+import com.example.dynamicisland.model.BatteryAlertKind
 import com.example.dynamicisland.model.IslandAccessoryState
 import com.example.dynamicisland.model.IslandBatteryState
 import com.example.dynamicisland.model.IslandCallState
@@ -182,20 +183,30 @@ object IslandStateBus {
         level: Int,
         isCharging: Boolean,
         chargeSource: String,
-        triggerBanner: Boolean
+        triggerBanner: Boolean,
+        alertKind: BatteryAlertKind = BatteryAlertKind.NONE,
+        alertMessage: String = "",
+        triggerThresholdAlert: Boolean = false
     ) {
         val current = _batteryState.value
+        val activeAlert = triggerThresholdAlert && alertKind != BatteryAlertKind.NONE
         _batteryState.value = current.copy(
             level = level.coerceIn(0, 100),
             isCharging = isCharging,
             chargeSource = chargeSource,
-            isTransientBannerActive = if (triggerBanner) true else current.isTransientBannerActive,
-            lastEventTimestamp = if (triggerBanner) System.currentTimeMillis() else current.lastEventTimestamp
+            isTransientBannerActive = if (triggerBanner || activeAlert) true else current.isTransientBannerActive,
+            alertKind = if (activeAlert) alertKind else if (triggerBanner) BatteryAlertKind.NONE else current.alertKind,
+            alertMessage = if (activeAlert) alertMessage else if (triggerBanner) "" else current.alertMessage,
+            isThresholdAlertActive = if (activeAlert) true else if (triggerBanner) false else current.isThresholdAlertActive,
+            lastEventTimestamp = if (triggerBanner || activeAlert) System.currentTimeMillis() else current.lastEventTimestamp
         )
     }
 
     fun clearChargingBanner() {
-        _batteryState.value = _batteryState.value.copy(isTransientBannerActive = false)
+        _batteryState.value = _batteryState.value.copy(
+            isTransientBannerActive = false,
+            isThresholdAlertActive = false
+        )
     }
 
     fun postAccessoryConnected(deviceName: String, deviceTypeLabel: String) {

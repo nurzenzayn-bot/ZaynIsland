@@ -110,7 +110,15 @@ class IslandPreferencesRepository private constructor(context: Context) {
             capsuleBorderStyle = borderStyle,
             albumGlowEnabled = prefs.getBoolean(KEY_ALBUM_GLOW, true),
             autoHideFullscreenEnabled = prefs.getBoolean(KEY_AUTO_HIDE_FULLSCREEN, true),
-            robitVoiceEnabled = prefs.getBoolean(KEY_ROBIT_VOICE_ENABLED, false)
+            robitVoiceEnabled = prefs.getBoolean(KEY_ROBIT_VOICE_ENABLED, false),
+            hapticFeedbackEnabled = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true),
+            pomodoroAutoContinueEnabled = prefs.getBoolean(KEY_POMODORO_AUTO_CONTINUE, false),
+            batteryAlertsEnabled = prefs.getBoolean(KEY_BATTERY_ALERTS_ENABLED, true),
+            lowBatteryThresholdPercent = prefs.getInt(KEY_LOW_BATTERY_THRESHOLD, 20),
+            fullBatteryAlertEnabled = prefs.getBoolean(KEY_FULL_BATTERY_ALERT, true),
+            autoCheckUpdatesEnabled = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true),
+            githubRepoOverride = prefs.getString(KEY_GITHUB_REPO_OVERRIDE, "").orEmpty(),
+            dismissedUpdateVersionCode = prefs.getInt(KEY_DISMISSED_UPDATE_CODE, 0)
         ).sanitized()
     }
 
@@ -134,6 +142,14 @@ class IslandPreferencesRepository private constructor(context: Context) {
             .putBoolean(KEY_ALBUM_GLOW, settings.albumGlowEnabled)
             .putBoolean(KEY_AUTO_HIDE_FULLSCREEN, settings.autoHideFullscreenEnabled)
             .putBoolean(KEY_ROBIT_VOICE_ENABLED, settings.robitVoiceEnabled)
+            .putBoolean(KEY_HAPTIC_FEEDBACK, settings.hapticFeedbackEnabled)
+            .putBoolean(KEY_POMODORO_AUTO_CONTINUE, settings.pomodoroAutoContinueEnabled)
+            .putBoolean(KEY_BATTERY_ALERTS_ENABLED, settings.batteryAlertsEnabled)
+            .putInt(KEY_LOW_BATTERY_THRESHOLD, settings.lowBatteryThresholdPercent)
+            .putBoolean(KEY_FULL_BATTERY_ALERT, settings.fullBatteryAlertEnabled)
+            .putBoolean(KEY_AUTO_CHECK_UPDATES, settings.autoCheckUpdatesEnabled)
+            .putString(KEY_GITHUB_REPO_OVERRIDE, settings.githubRepoOverride)
+            .putInt(KEY_DISMISSED_UPDATE_CODE, settings.dismissedUpdateVersionCode)
             .apply()
     }
 
@@ -141,7 +157,10 @@ class IslandPreferencesRepository private constructor(context: Context) {
         offsetXDp = offsetXDp.coerceIn(IslandSettings.MIN_OFFSET_X, IslandSettings.MAX_OFFSET_X),
         offsetYDp = offsetYDp.coerceIn(IslandSettings.MIN_OFFSET_Y, IslandSettings.MAX_OFFSET_Y),
         compactWidthDp = compactWidthDp.coerceIn(IslandSettings.MIN_WIDTH_DP, IslandSettings.MAX_WIDTH_DP),
-        compactHeightDp = compactHeightDp.coerceIn(IslandSettings.MIN_HEIGHT_DP, IslandSettings.MAX_HEIGHT_DP)
+        compactHeightDp = compactHeightDp.coerceIn(IslandSettings.MIN_HEIGHT_DP, IslandSettings.MAX_HEIGHT_DP),
+        lowBatteryThresholdPercent = lowBatteryThresholdPercent.coerceIn(10, 30),
+        githubRepoOverride = githubRepoOverride.trim(),
+        dismissedUpdateVersionCode = dismissedUpdateVersionCode.coerceAtLeast(0)
     )
 
     companion object {
@@ -164,6 +183,14 @@ class IslandPreferencesRepository private constructor(context: Context) {
         private const val KEY_ALBUM_GLOW = "album_glow_enabled"
         private const val KEY_AUTO_HIDE_FULLSCREEN = "auto_hide_fullscreen_enabled"
         private const val KEY_ROBIT_VOICE_ENABLED = "robit_voice_enabled"
+        private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
+        private const val KEY_POMODORO_AUTO_CONTINUE = "pomodoro_auto_continue_enabled"
+        private const val KEY_BATTERY_ALERTS_ENABLED = "battery_alerts_enabled"
+        private const val KEY_LOW_BATTERY_THRESHOLD = "low_battery_threshold_percent"
+        private const val KEY_FULL_BATTERY_ALERT = "full_battery_alert_enabled"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates_enabled"
+        private const val KEY_GITHUB_REPO_OVERRIDE = "github_repo_override"
+        private const val KEY_DISMISSED_UPDATE_CODE = "dismissed_update_version_code"
 
         @Volatile
         private var instance: IslandPreferencesRepository? = null

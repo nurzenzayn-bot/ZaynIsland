@@ -593,6 +593,9 @@ class IslandNotificationListenerService : NotificationListenerService() {
             ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
             ?: resolveAppLabel(controller.packageName)
+        val albumName = metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM)
+            ?.trim()
+            .orEmpty()
         val albumArt: Bitmap? = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -601,6 +604,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
         val durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
         val rawPositionMs = playback?.position?.coerceAtLeast(0L) ?: 0L
         val positionMs = if (durationMs > 0L) rawPositionMs.coerceAtMost(durationMs) else rawPositionMs
+        val playbackSpeed = playback?.playbackSpeed?.takeIf { it > 0.1f } ?: 1f
         val isPlaying = playbackState == PlaybackState.STATE_PLAYING ||
             playbackState == PlaybackState.STATE_BUFFERING ||
             playbackState == PlaybackState.STATE_CONNECTING
@@ -617,7 +621,9 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 sessionActivity = controller.sessionActivity,
                 durationMs = durationMs,
                 positionMs = positionMs,
-                accentColor = extractDominantAccentColor(albumArt)
+                accentColor = extractDominantAccentColor(albumArt),
+                albumName = albumName,
+                playbackSpeed = playbackSpeed
             )
         )
     }

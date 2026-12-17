@@ -19,6 +19,9 @@
     <!-- Haptic feedback when tapping or expanding the floating pill -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- In-app APK installer for self-updating directly from GitHub Actions releases -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Scoped package visibility to resolve icons & labels of launcher apps cleanly without QUERY_ALL_PACKAGES -->
     <queries>
         <intent>
@@ -91,6 +94,29 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+
+        <!-- Quick Settings Tile to toggle Robit Island from the notification shade -->
+        <service
+            android:name=".dynamicisland.service.RobitQuickSettingsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_island_status"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- FileProvider for launching Android package installer on downloaded update APKs -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

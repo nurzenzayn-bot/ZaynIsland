@@ -10,24 +10,26 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.widget.Toast
 import com.example.R
+import com.example.dynamicisland.ai.RobotCompanionCoordinator
+import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
 import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandTimerState
+import com.example.dynamicisland.model.PomodoroPhase
+import com.example.dynamicisland.util.HapticFeedbackEngine
+import com.example.dynamicisland.util.HapticPulse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Handles hardware & interactive Live Activity actions for Dynamic Island:
+ * Handles hardware & interactive Live Activity actions for Robit Island:
  * - Camera2 Torch (Flashlight) without requiring CAMERA runtime permission
  * - Media Volume adjustments via AudioManager
- * - Live Countdown / Pomodoro Timer coroutine ticker with haptic finish alert
+ * - Live Countdown & Pomodoro Focus/Break Cycle Timer with ROBIT reminders + Haptic pulses
  * - Direct RemoteInput Quick Replies for messaging notifications (WhatsApp, Telegram, etc.)
  */
 class IslandInteractiveController(
@@ -118,17 +120,115 @@ class IslandInteractiveController(
                 totalSeconds = safeSeconds,
                 remainingSeconds = safeSeconds,
                 label = label.ifBlank { context.getString(R.string.island_timer_title) },
-                isFinished = false
+                isFinished = false,
+                pomodoroPhase = PomodoroPhase.NONE
             )
         )
         launchTimerLoop()
     }
 
+    fun startPomodoroCycle(focusMinutes: Int = 25, breakMinutes: Int = 5) {
+        val safeFocusMins = focusMinutes.coerceIn(1, 60)
+        val safeBreakMins = breakMinutes.coerceIn(1, 30)
+        val durationSeconds = safeFocusMins * 60
+        timerJob?.cancel()
+        IslandStateBus.updateTimer(
+            IslandTimerState(
+                isActive = true,
+                isRunning = true,
+                totalSeconds = durationSeconds,
+                remainingSeconds = durationSeconds,
+                label = "Pomodoro Fokus",
+                isFinished = false,
+                pomodoroPhase = PomodoroPhase.FOCUS,
+                pomodoroCycle = 1,
+                totalPomodoroCycles = 4,
+                focusMinutes = safeFocusMins,
+                breakMinutes = safeBreakMins
+            )
+        )
+        HapticFeedbackEngine.performSystemPulse(context, HapticPulse.EXPAND)
+        launchTimerLoop()
+    }
+
+    fun advanceToNextPomodoroPhase() {
+        val current = IslandStateBus.timerState.value
+        if (!current.isPomodoro) {
+            startPomodoroCycle()
+            return
+        }
+        timerJob?.cancel()
+
+        val (nextPhase, nextCycle, nextSeconds, nextLabel) = when (current.pomodoroPhase) {
+            PomodoroPhase.FOCUS -> {
+                val isLongBreak = current.pomodoroCycle >= current.totalPomodoroCycles
+                if (isLongBreak) {
+                    PomodoroTransition(
+                        phase = PomodoroPhase.LONG_BREAK,
+                        cycle = current.pomodoroCycle,
+                        seconds = (current.breakMinutes * 3).coerceAtMost(20) * 60,
+                        label = "Istirahat Panjang"
+                    )
+                } else {
+                    PomodoroTransition(
+                        phase = PomodoroPhase.SHORT_BREAK,
+                        cycle = current.pomodoroCycle,
+                        seconds = current.breakMinutes * 60,
+                        label = "Istirahat & Minum"
+                    )
+                }
+            }
+            PomodoroPhase.SHORT_BREAK -> {
+                val nextCyc = (current.pomodoroCycle + 1).coerceAtMost(current.totalPomodoroCycles)
+                PomodoroTransition(
+                    phase = PomodoroPhase.FOCUS,
+                    cycle = nextCyc,
+                    seconds = current.focusMinutes * 60,
+                    label = "Pomodoro Fokus"
+                )
+            }
+            PomodoroPhase.LONG_BREAK, PomodoroPhase.NONE -> {
+                PomodoroTransition(
+                    phase = PomodoroPhase.FOCUS,
+                    cycle = 1,
+                    seconds = current.focusMinutes * 60,
+                    label = "Pomodoro Fokus"
+                )
+            }
+        }
+
+        IslandStateBus.updateTimer(
+            current.copy(
+                isActive = true,
+                isRunning = true,
+                totalSeconds = nextSeconds,
+                remainingSeconds = nextSeconds,
+                label = nextLabel,
+                isFinished = false,
+                pomodoroPhase = nextPhase,
+                pomodoroCycle = nextCycle
+            )
+        )
+        HapticFeedbackEngine.performSystemPulse(context, HapticPulse.EXPAND)
+        launchTimerLoop()
+    }
+
+    private data class PomodoroTransition(
+        val phase: PomodoroPhase,
+        val cycle: Int,
+        val seconds: Int,
+        val label: String
+    )
+
     fun toggleTimerPause() {
         val current = IslandStateBus.timerState.value
         if (!current.isActive) return
         if (current.isFinished) {
-            stopTimer()
+            if (current.isPomodoro) {
+                advanceToNextPomodoroPhase()
+            } else {
+                stopTimer()
+            }
             return
         }
         val nextRunning = !current.isRunning
@@ -180,6 +280,7 @@ class IslandInteractiveController(
         }
         return try {
             action.actionIntent.send(context, 0, intent)
+            HapticFeedbackEngine.performSystemPulse(context, HapticPulse.SUCCESS)
             Toast.makeText(
                 context,
                 context.getString(R.string.toast_quick_reply_sent),
@@ -221,6 +322,7 @@ class IslandInteractiveController(
                 if (!current.isActive || !current.isRunning) break
                 val nextRemaining = (current.remainingSeconds - 1).coerceAtLeast(0)
                 if (nextRemaining == 0) {
+                    val finishedPhase = current.pomodoroPhase
                     IslandStateBus.updateTimer(
                         current.copy(
                             remainingSeconds = 0,
@@ -228,29 +330,25 @@ class IslandInteractiveController(
                             isFinished = true
                         )
                     )
-                    vibrateTimerFinished()
+                    HapticFeedbackEngine.performSystemPulse(context, HapticPulse.SUCCESS)
+                    RobotCompanionCoordinator.notifyPomodoroReminder(finishedPhase, current.pomodoroCycle)
                     onTimerFinishedCallback()
+                    val autoContinue = IslandPreferencesRepository
+                        .getInstance(context)
+                        .settings
+                        .value
+                        .pomodoroAutoContinueEnabled
+                    if (current.isPomodoro && autoContinue) {
+                        delay(1800L)
+                        if (IslandStateBus.timerState.value.isFinished) {
+                            advanceToNextPomodoroPhase()
+                        }
+                    }
                     break
                 } else {
                     IslandStateBus.updateTimer(current.copy(remainingSeconds = nextRemaining))
                 }
             }
-        }
-    }
-
-    private fun vibrateTimerFinished() {
-        try {
-            val pattern = longArrayOf(0L, 140L, 90L, 180L)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                manager?.defaultVibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
-            } else {
-                @Suppress("DEPRECATION")
-                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
-            }
-        } catch (_: Exception) {
-            // Safe fallback on devices without a vibrator motor.
         }
     }
 

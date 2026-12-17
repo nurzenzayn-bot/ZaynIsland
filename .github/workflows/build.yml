@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 25
 
       - name: Create google-services.json from secret
         env:
@@ -86,7 +88,13 @@ jobs:
           FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Stage APK for Release & Artifact
+      - name: Stage APK & Generate Auto-Update Metadata
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          PUSH_REF_NAME: ${{ github.ref_name }}
+          REPO_SLUG: ${{ github.repository }}
+          RUN_NUM: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           mkdir -p dist
           APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
@@ -96,27 +104,104 @@ jobs:
           fi
           cp "$APK_FILE" dist/RobitIsland-debug.apk
 
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import subprocess
+
+          run_num = int(os.environ.get("RUN_NUM", "1") or "1")
+          version_code = run_num + 10
+          version_name = f"2.1.{run_num}"
+          repo = os.environ["REPO_SLUG"]
+          sha = os.environ["COMMIT_SHA"]
+          short_sha = sha[:7]
+          branch = os.environ.get("PUSH_REF_NAME", "main")
+          before_sha = os.environ.get("BEFORE_SHA", "")
+          apk_size = os.path.getsize("dist/RobitIsland-debug.apk")
+
+          commits = []
+          zero_sha = "0" * 40
+          use_range = False
+          if before_sha and before_sha != zero_sha:
+              check = subprocess.run(
+                  ["git", "cat-file", "-e", f"{before_sha}^{{commit}}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              use_range = check.returncode == 0
+
+          cmd = (
+              ["git", "log", f"{before_sha}..HEAD", "--no-merges", "-n", "12", "--pretty=format:%s"]
+              if use_range
+              else ["git", "log", "-n", "6", "--no-merges", "--pretty=format:%s"]
+          )
+          out = subprocess.check_output(cmd, text=True, errors="replace").strip()
+          for line in out.splitlines():
+              cleaned = line.strip()
+              if cleaned and not cleaned.startswith("Merge "):
+                  commits.append(cleaned)
+
+          if not commits:
+              commits = [f"Pembaruan build otomatis #{run_num} (commit {short_sha})"]
+
+          published_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          apk_url = f"https://github.com/{repo}/releases/download/latest-debug/RobitIsland-debug.apk"
+          title = f"Robit Island v{version_name} (Build #{run_num})"
+
+          bullets = "\n".join(f"- {c}" for c in commits)
+          raw_notes = (
+              f"Pembaruan otomatis dari branch `{branch}` (commit `{short_sha}`).\n\n"
+              f"**Yang diperbarui:**\n{bullets}"
+          )
+
+          payload = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "buildNumber": run_num,
+              "commitSha": short_sha,
+              "branch": branch,
+              "publishedAt": published_at,
+              "apkUrl": apk_url,
+              "apkSizeBytes": apk_size,
+              "releaseNotesTitle": title,
+              "changelog": commits,
+              "rawNotes": raw_notes,
+          }
+
+          with open("dist/update-info.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+
+          with open("dist/release-notes.md", "w", encoding="utf-8") as f:
+              f.write(
+                  f"### {title}\n\n"
+                  f"{raw_notes}\n\n"
+                  f"Unduh **RobitIsland-debug.apk** atau perbarui langsung dari dalam aplikasi Robit Island tanpa perlu uninstall."
+              )
+          PY
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: robit-island-debug-apk
-          path: dist/RobitIsland-debug.apk
+          path: |
+            dist/RobitIsland-debug.apk
+            dist/update-info.json
           if-no-files-found: error
 
-      - name: Publish direct APK to GitHub Releases
+      - name: Publish direct APK & Update Manifest to GitHub Releases
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-debug"
-          NOTES="Build otomatis #${GITHUB_RUN_NUMBER} dari branch \`${GITHUB_REF_NAME}\` (commit \`${GITHUB_SHA::7}\`). Unduh **RobitIsland-debug.apk** dan langsung timpa/update tanpa perlu uninstall."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/RobitIsland-debug.apk --clobber
-            gh release edit "$TAG" --title "Robit Island Debug APK (Latest)" --notes "$NOTES"
+            gh release upload "$TAG" dist/RobitIsland-debug.apk dist/update-info.json --clobber
+            gh release edit "$TAG" --title "Robit Island Debug APK (Latest)" --notes-file dist/release-notes.md
           else
-            gh release create "$TAG" dist/RobitIsland-debug.apk \
+            gh release create "$TAG" dist/RobitIsland-debug.apk dist/update-info.json \
               --target "$GITHUB_SHA" \
               --prerelease \
               --title "Robit Island Debug APK (Latest)" \
-              --notes "$NOTES"
+              --notes-file dist/release-notes.md
           fi

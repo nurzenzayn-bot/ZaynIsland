@@ -50,6 +50,7 @@ import com.example.dynamicisland.ai.ensureFirebaseAndAppCheck
 import com.example.dynamicisland.animation.IslandSpringAnimator
 import com.example.dynamicisland.data.IslandPreferencesRepository
 import com.example.dynamicisland.data.IslandStateBus
+import com.example.dynamicisland.model.BatteryAlertKind
 import com.example.dynamicisland.model.CapsuleBorderStyle
 import com.example.dynamicisland.model.IslandAccessoryState
 import com.example.dynamicisland.model.IslandBatteryState
@@ -63,9 +64,13 @@ import com.example.dynamicisland.model.IslandNotification
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.MediaCommand
+import com.example.dynamicisland.model.PomodoroPhase
 import com.example.dynamicisland.model.RobotCompanionState
 import com.example.dynamicisland.model.RobotGesture
 import com.example.dynamicisland.model.RobotMood
+import com.example.dynamicisland.update.AppUpdateManager
+import com.example.dynamicisland.util.HapticFeedbackEngine
+import com.example.dynamicisland.util.HapticPulse
 import com.example.dynamicisland.util.PermissionHelper
 import com.example.dynamicisland.view.EqualizerView
 import com.example.dynamicisland.view.ReplyEditText
@@ -197,6 +202,7 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var ivMediaArt: ImageView
     private lateinit var tvMediaTitle: TextView
     private lateinit var tvMediaArtist: TextView
+    private lateinit var tvMediaMetaBadge: TextView
     private lateinit var expandedEqualizer: EqualizerView
     private lateinit var layoutMediaSeekbar: View
     private lateinit var tvMediaElapsed: TextView
@@ -212,6 +218,7 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var ivVertMediaArt: ImageView
     private lateinit var tvVertMediaTitle: TextView
     private lateinit var tvVertMediaArtist: TextView
+    private lateinit var tvVertMediaMeta: TextView
     private lateinit var vertMediaEqualizer: EqualizerView
     private lateinit var btnVertMediaPrev: ImageButton
     private lateinit var btnVertMediaPlayPause: ImageButton
@@ -238,11 +245,12 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var tvVertAccessoryStatus: TextView
     private lateinit var btnVertAccessoryCollapse: ImageButton
 
-    // Live Timer panel views
+    // Live Timer / Pomodoro panel views
     private lateinit var tvTimerLabel: TextView
     private lateinit var tvTimerStatus: TextView
     private lateinit var tvTimerCountdown: TextView
     private lateinit var progressTimer: ProgressBar
+    private lateinit var btnTimerNextPhase: TextView
     private lateinit var btnTimerPlusOne: TextView
     private lateinit var btnTimerPauseResume: TextView
     private lateinit var btnTimerStop: ImageButton
@@ -263,6 +271,7 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var btnQuickTorch: View
     private lateinit var tvQuickTorchState: TextView
     private lateinit var btnQuickTimer: View
+    private lateinit var btnQuickPomodoro: View
     private lateinit var btnQuickOpenApp: View
     private lateinit var btnQuickVolDown: ImageButton
     private lateinit var progressQuickVolume: ProgressBar
@@ -373,6 +382,7 @@ class DynamicIslandOverlayService : Service() {
     private var longPressJob: Job? = null
     private var antiBurnInLoopJob: Job? = null
     private var robotAmbientJob: Job? = null
+    private var periodicUpdateCheckJob: Job? = null
     private var idleDimJob: Job? = null
     private var isIdleDimmed = false
     private var isReceiverRegistered = false
@@ -447,9 +457,12 @@ class DynamicIslandOverlayService : Service() {
             }
             startAntiBurnInLoop()
             startRobotAmbientLoop()
+            startPeriodicUpdateCheckLoop()
             IslandStateBus.setOverlayRunning(true)
+            RobitQuickSettingsTileService.requestRefresh(this)
         } else {
             requestNotificationListenerRebindIfNeeded()
+            RobitQuickSettingsTileService.requestRefresh(this)
         }
 
         return START_STICKY
@@ -560,6 +573,7 @@ class DynamicIslandOverlayService : Service() {
     override fun onDestroy() {
         DynamicIslandAccessibilityService.onWindowStateChangedCallback = null
         IslandStateBus.setOverlayRunning(false)
+        RobitQuickSettingsTileService.requestRefresh(this)
         longPressJob?.cancel()
         autoDismissNotificationJob?.cancel()
         autoDismissChargingJob?.cancel()
@@ -568,6 +582,7 @@ class DynamicIslandOverlayService : Service() {
         simulatedDownloadJob?.cancel()
         antiBurnInLoopJob?.cancel()
         robotAmbientJob?.cancel()
+        periodicUpdateCheckJob?.cancel()
         idleDimJob?.cancel()
         interactiveController.release()
         springAnimator.cancelAll()
@@ -871,6 +886,7 @@ class DynamicIslandOverlayService : Service() {
         ivMediaArt = root.findViewById(R.id.iv_media_art)
         tvMediaTitle = root.findViewById(R.id.tv_media_title)
         tvMediaArtist = root.findViewById(R.id.tv_media_artist)
+        tvMediaMetaBadge = root.findViewById(R.id.tv_media_meta_badge)
         expandedEqualizer = root.findViewById(R.id.expanded_equalizer)
         layoutMediaSeekbar = root.findViewById(R.id.layout_media_seekbar)
         tvMediaElapsed = root.findViewById(R.id.tv_media_elapsed)
@@ -885,11 +901,17 @@ class DynamicIslandOverlayService : Service() {
         ivVertMediaArt = root.findViewById(R.id.iv_vert_media_art)
         tvVertMediaTitle = root.findViewById(R.id.tv_vert_media_title)
         tvVertMediaArtist = root.findViewById(R.id.tv_vert_media_artist)
+        tvVertMediaMeta = root.findViewById(R.id.tv_vert_media_meta)
         vertMediaEqualizer = root.findViewById(R.id.vert_media_equalizer)
         btnVertMediaPrev = root.findViewById(R.id.btn_vert_media_prev)
         btnVertMediaPlayPause = root.findViewById(R.id.btn_vert_media_play_pause)
         btnVertMediaNext = root.findViewById(R.id.btn_vert_media_next)
         btnVertMediaCollapse = root.findViewById(R.id.btn_vert_media_collapse)
+
+        compactEqualizer.setBarCount(5)
+        compactLandEqualizer.setBarCount(4)
+        expandedEqualizer.setBarCount(12)
+        vertMediaEqualizer.setBarCount(12)
 
         tvChargingStatus = root.findViewById(R.id.tv_charging_status)
         tvChargingSource = root.findViewById(R.id.tv_charging_source)
@@ -912,6 +934,7 @@ class DynamicIslandOverlayService : Service() {
         tvTimerStatus = root.findViewById(R.id.tv_timer_status)
         tvTimerCountdown = root.findViewById(R.id.tv_timer_countdown)
         progressTimer = root.findViewById(R.id.progress_timer)
+        btnTimerNextPhase = root.findViewById(R.id.btn_timer_next_phase)
         btnTimerPlusOne = root.findViewById(R.id.btn_timer_plus_one)
         btnTimerPauseResume = root.findViewById(R.id.btn_timer_pause_resume)
         btnTimerStop = root.findViewById(R.id.btn_timer_stop)
@@ -930,6 +953,7 @@ class DynamicIslandOverlayService : Service() {
         btnQuickTorch = root.findViewById(R.id.btn_quick_torch)
         tvQuickTorchState = root.findViewById(R.id.tv_quick_torch_state)
         btnQuickTimer = root.findViewById(R.id.btn_quick_timer)
+        btnQuickPomodoro = root.findViewById(R.id.btn_quick_pomodoro)
         btnQuickOpenApp = root.findViewById(R.id.btn_quick_open_app)
         btnQuickVolDown = root.findViewById(R.id.btn_quick_vol_down)
         progressQuickVolume = root.findViewById(R.id.progress_quick_volume)
@@ -1224,17 +1248,21 @@ class DynamicIslandOverlayService : Service() {
         btnAccessoryCollapse.setOnClickListener { collapsePill() }
         btnVertAccessoryCollapse.setOnClickListener { collapsePill() }
 
-        // Live Timer panel actions (Horizontal + Vertical)
+        // Live Timer / Pomodoro panel actions (Horizontal + Vertical)
+        btnTimerNextPhase.setOnClickListener {
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.EXPAND)
+            interactiveController.advanceToNextPomodoroPhase()
+        }
         val plusOneHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
             interactiveController.addOneMinuteToTimer()
         }
         val pauseResumeHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
             interactiveController.toggleTimerPause()
         }
         val stopTimerHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
             interactiveController.stopTimer()
             collapsePill()
         }
@@ -1250,11 +1278,11 @@ class DynamicIslandOverlayService : Service() {
 
         // Quick Actions Hub controls (Horizontal + Vertical)
         val torchHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
             interactiveController.toggleTorch()
         }
         val startQuickTimerHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.EXPAND)
             isQuickActionsOpen = false
             interactiveController.startTimer(5 * 60, "Timer 5 Menit")
             currentMode = IslandDisplayMode.TIMER
@@ -1262,16 +1290,25 @@ class DynamicIslandOverlayService : Service() {
             updateExpandedGeometryForCurrentMode()
         }
         val volDownHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
             interactiveController.adjustMediaVolume(-1)
         }
         val volUpHandler: (View) -> Unit = {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
             interactiveController.adjustMediaVolume(1)
         }
         btnQuickCollapse.setOnClickListener { collapsePill() }
         btnQuickTorch.setOnClickListener(torchHandler)
         btnQuickTimer.setOnClickListener(startQuickTimerHandler)
+        btnQuickPomodoro.setOnClickListener {
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.EXPAND)
+            isQuickActionsOpen = false
+            interactiveController.startPomodoroCycle(25, 5)
+            IslandStateBus.setPreferredLiveMode(IslandDisplayMode.TIMER)
+            currentMode = IslandDisplayMode.TIMER
+            showActiveExpandedPanel(currentMode, forceHorizontalBanner = false)
+            updateExpandedGeometryForCurrentMode()
+        }
         btnQuickOpenApp.setOnClickListener { openMainSettingsActivity() }
         btnQuickVolDown.setOnClickListener(volDownHandler)
         btnQuickVolUp.setOnClickListener(volUpHandler)
@@ -1659,6 +1696,38 @@ class DynamicIslandOverlayService : Service() {
                             chargeSource = "Simulasi Pengisian Cepat",
                             triggerBanner = true
                         )
+                        HapticFeedbackEngine.performSystemPulse(this@DynamicIslandOverlayService, HapticPulse.EXPAND)
+                    }
+                    is IslandCommand.SimulateBatteryAlert -> {
+                        isQuickActionsOpen = false
+                        isRobotAssistantOpen = false
+                        val threshold = preferencesRepository.settings.value.lowBatteryThresholdPercent
+                        if (command.isLow) {
+                            val simLevel = threshold.coerceAtMost(15)
+                            IslandStateBus.updateBattery(
+                                level = simLevel,
+                                isCharging = false,
+                                chargeSource = "Baterai Tinggal $simLevel%",
+                                triggerBanner = true,
+                                alertKind = BatteryAlertKind.LOW,
+                                alertMessage = "Segera isi daya agar aktivitas lancar",
+                                triggerThresholdAlert = true
+                            )
+                            RobotCompanionCoordinator.notifyBatteryThresholdAlert(isLow = true, levelPercent = simLevel)
+                            HapticFeedbackEngine.performSystemPulse(this@DynamicIslandOverlayService, HapticPulse.ALERT)
+                        } else {
+                            IslandStateBus.updateBattery(
+                                level = 100,
+                                isCharging = true,
+                                chargeSource = "Baterai Penuh",
+                                triggerBanner = true,
+                                alertKind = BatteryAlertKind.FULL,
+                                alertMessage = "Siap dicabut agar sel baterai awet",
+                                triggerThresholdAlert = true
+                            )
+                            RobotCompanionCoordinator.notifyBatteryThresholdAlert(isLow = false, levelPercent = 100)
+                            HapticFeedbackEngine.performSystemPulse(this@DynamicIslandOverlayService, HapticPulse.SUCCESS)
+                        }
                     }
                     IslandCommand.OpenQuickActions -> openQuickActionsHub()
                     IslandCommand.OpenRobotAssistant -> {
@@ -1670,6 +1739,7 @@ class DynamicIslandOverlayService : Service() {
                     IslandCommand.PatRobot -> {
                         wakeUpFromAntiBurnIn(resetTranslation = false)
                         RobotCompanionCoordinator.patRobot()
+                        HapticFeedbackEngine.performSystemPulse(this@DynamicIslandOverlayService, HapticPulse.SUCCESS)
                         springAnimator.animatePulseBounce(pillContainer)
                     }
                     is IslandCommand.AskRobot -> {
@@ -1699,6 +1769,19 @@ class DynamicIslandOverlayService : Service() {
                         IslandStateBus.setPreferredLiveMode(IslandDisplayMode.TIMER)
                         currentMode = IslandDisplayMode.TIMER
                         expandPill()
+                        springAnimator.animatePulseBounce(pillContainer)
+                    }
+                    is IslandCommand.StartPomodoro -> {
+                        isQuickActionsOpen = false
+                        isRobotAssistantOpen = false
+                        interactiveController.startPomodoroCycle(command.focusMinutes, command.breakMinutes)
+                        IslandStateBus.setPreferredLiveMode(IslandDisplayMode.TIMER)
+                        currentMode = IslandDisplayMode.TIMER
+                        expandPill()
+                        springAnimator.animatePulseBounce(pillContainer)
+                    }
+                    IslandCommand.NextPomodoroPhase -> {
+                        interactiveController.advanceToNextPomodoroPhase()
                         springAnimator.animatePulseBounce(pillContainer)
                     }
                     IslandCommand.ToggleTimerPause -> interactiveController.toggleTimerPause()
@@ -1737,10 +1820,12 @@ class DynamicIslandOverlayService : Service() {
         val hasSecondaryBadge = liveModes.size >= 2
 
         val preferred = snapshot.preferredLiveMode
+        val showBatteryBanner = (battery.isThresholdAlertActive && settings.batteryAlertsEnabled) ||
+            (settings.showChargingIndicator && battery.isTransientBannerActive)
         val nextMode = when {
             isQuickActionsOpen && isExpanded -> IslandDisplayMode.QUICK_ACTIONS
             isRobotAssistantOpen && isExpanded -> IslandDisplayMode.ROBOT
-            settings.showChargingIndicator && battery.isTransientBannerActive -> IslandDisplayMode.CHARGING
+            showBatteryBanner -> IslandDisplayMode.CHARGING
             accessory.isTransientBannerActive -> IslandDisplayMode.ACCESSORY
             preferred != null && preferred in liveModes -> preferred
             liveModes.isNotEmpty() -> liveModes.first()
@@ -2050,7 +2135,11 @@ class DynamicIslandOverlayService : Service() {
             IslandDisplayMode.NAVIGATION -> "Maps • ${snapshot.navigation.distanceOrEta.ifBlank { "Rute" }}"
             IslandDisplayMode.DOWNLOAD -> "Unduhan ${snapshot.download.percent}%"
             IslandDisplayMode.NOTIFICATION -> "Pesan • ${snapshot.notification?.appName.orEmpty()}"
-            IslandDisplayMode.TIMER -> "Timer ${snapshot.timer.formattedRemaining}"
+            IslandDisplayMode.TIMER -> if (snapshot.timer.isPomodoro) {
+                "${snapshot.timer.phaseLabel} ${snapshot.timer.formattedRemaining}"
+            } else {
+                "Timer ${snapshot.timer.formattedRemaining}"
+            }
             IslandDisplayMode.MEDIA -> "Musik • ${snapshot.media?.title?.take(14).orEmpty()}"
             else -> "Aktivitas"
         }
@@ -2400,35 +2489,55 @@ class DynamicIslandOverlayService : Service() {
             }
         }
 
+        val eqAccent = if (settings.albumGlowEnabled) media.accentColor else settings.robotThemeColor.colorInt
+
         compactEqualizer.visibility = View.VISIBLE
+        compactEqualizer.setAccentColors(eqAccent)
         compactEqualizer.setPlaying(media.isPlaying)
         compactRightText.visibility = View.GONE
         compactUnreadDot.visibility = View.GONE
 
         compactLandEqualizer.visibility = View.VISIBLE
+        compactLandEqualizer.setAccentColors(eqAccent)
         compactLandEqualizer.setPlaying(media.isPlaying)
         compactLandBottomText.visibility = View.GONE
         compactLandUnreadDot.visibility = View.GONE
 
         val titleText = media.title.ifBlank { getString(R.string.island_no_media_title) }
-        val artistText = "${media.artist.ifBlank { getString(R.string.island_unknown_artist) }} • ${media.appName}"
+        val baseArtist = media.artist.ifBlank { getString(R.string.island_unknown_artist) }
+        val artistText = if (media.albumName.isNotBlank() && !media.albumName.equals(baseArtist, ignoreCase = true)) {
+            "$baseArtist • ${media.albumName}"
+        } else {
+            baseArtist
+        }
+        val speedBadge = if (abs(media.playbackSpeed - 1f) > 0.05f) {
+            " • ${String.format("%.2gx", media.playbackSpeed)}"
+        } else {
+            ""
+        }
+        val metaBadge = "${media.appName}$speedBadge"
         val playPauseRes = if (media.isPlaying) R.drawable.ic_island_pause else R.drawable.ic_island_play
 
         tvMediaTitle.text = titleText
         tvMediaArtist.text = artistText
+        tvMediaMetaBadge.text = metaBadge
+        tvMediaMetaBadge.setTextColor(eqAccent)
+        expandedEqualizer.setAccentColors(eqAccent)
         expandedEqualizer.setPlaying(media.isPlaying)
         btnMediaPlayPause.setImageResource(playPauseRes)
 
         tvVertMediaTitle.text = titleText
         tvVertMediaArtist.text = artistText
+        tvVertMediaMeta.text = metaBadge
+        tvVertMediaMeta.setTextColor(eqAccent)
+        vertMediaEqualizer.setAccentColors(eqAccent)
         vertMediaEqualizer.setPlaying(media.isPlaying)
         btnVertMediaPlayPause.setImageResource(playPauseRes)
 
-        val seekAccent = if (settings.albumGlowEnabled) media.accentColor else settings.robotThemeColor.colorInt
         if (media.durationMs > 0L) {
             layoutMediaSeekbar.visibility = View.VISIBLE
             displayedMediaPositionMs = media.positionMs.coerceIn(0L, media.durationMs)
-            updateMediaSeekbarUi(displayedMediaPositionMs, media.durationMs, seekAccent)
+            updateMediaSeekbarUi(displayedMediaPositionMs, media.durationMs, eqAccent)
             startOrStopMediaTicker(media)
         } else {
             layoutMediaSeekbar.visibility = View.GONE
@@ -2483,38 +2592,57 @@ class DynamicIslandOverlayService : Service() {
 
     private fun bindChargingViews(battery: IslandBatteryState) {
         hideCompactRobotViews()
+        val isLowAlert = battery.isThresholdAlertActive && battery.alertKind == BatteryAlertKind.LOW
+        val isFullAlert = battery.isThresholdAlertActive && battery.alertKind == BatteryAlertKind.FULL
+        val badgeColor = when {
+            isLowAlert -> Color.parseColor("#FFFB7185")
+            else -> Color.parseColor("#FF34D399")
+        }
+
         compactLeftIcon.visibility = View.VISIBLE
         compactLeftIcon.setImageResource(R.drawable.ic_island_bolt)
+        compactLeftIcon.imageTintList = if (isLowAlert) ColorStateList.valueOf(badgeColor) else null
         compactEqualizer.visibility = View.GONE
         compactEqualizer.setPlaying(false)
         compactRightText.visibility = View.VISIBLE
-        compactRightText.setTextColor(Color.parseColor("#FF34D399"))
+        compactRightText.setTextColor(badgeColor)
         compactRightText.text = "${battery.level}%"
         compactUnreadDot.visibility = View.GONE
 
         compactLandTopIcon.visibility = View.VISIBLE
         compactLandTopIcon.setImageResource(R.drawable.ic_island_bolt)
+        compactLandTopIcon.imageTintList = if (isLowAlert) ColorStateList.valueOf(badgeColor) else null
         compactLandEqualizer.visibility = View.GONE
         compactLandEqualizer.setPlaying(false)
         compactLandBottomText.visibility = View.VISIBLE
-        compactLandBottomText.setTextColor(Color.parseColor("#FF34D399"))
+        compactLandBottomText.setTextColor(badgeColor)
         compactLandBottomText.text = "${battery.level}%"
         compactLandUnreadDot.visibility = View.GONE
 
-        val statusText = if (battery.level >= 100) {
-            getString(R.string.island_battery_full)
-        } else {
-            getString(R.string.island_charging_title)
+        val statusText = when {
+            isLowAlert -> getString(R.string.island_battery_low_title)
+            isFullAlert || battery.level >= 100 -> getString(R.string.island_battery_full_title)
+            else -> getString(R.string.island_charging_title)
         }
+        val detailText = when {
+            isLowAlert -> battery.alertMessage.ifBlank { getString(R.string.island_battery_low_desc) }
+            isFullAlert -> battery.alertMessage.ifBlank { getString(R.string.island_battery_full_desc) }
+            else -> battery.chargeSource
+        }
+
         tvChargingStatus.text = statusText
-        tvChargingSource.text = battery.chargeSource
+        tvChargingSource.text = detailText
         tvChargingPercent.text = "${battery.level}%"
+        tvChargingPercent.setTextColor(badgeColor)
         progressChargingBattery.progress = battery.level
+        progressChargingBattery.progressTintList = ColorStateList.valueOf(badgeColor)
 
         tvVertChargingStatus.text = statusText
-        tvVertChargingSource.text = battery.chargeSource
+        tvVertChargingSource.text = detailText
         tvVertChargingPercent.text = "${battery.level}%"
+        tvVertChargingPercent.setTextColor(badgeColor)
         progressVertCharging.progress = battery.level
+        progressVertCharging.progressTintList = ColorStateList.valueOf(badgeColor)
     }
 
     private fun bindAccessoryViews(accessory: IslandAccessoryState) {
@@ -2547,7 +2675,12 @@ class DynamicIslandOverlayService : Service() {
 
     private fun bindTimerViews(timer: IslandTimerState) {
         hideCompactRobotViews()
-        val color = if (timer.isFinished) Color.parseColor("#FFFB7185") else Color.parseColor("#FF38BDF8")
+        val color = when {
+            timer.isFinished -> Color.parseColor("#FFFB7185")
+            timer.pomodoroPhase == PomodoroPhase.SHORT_BREAK ||
+                timer.pomodoroPhase == PomodoroPhase.LONG_BREAK -> Color.parseColor("#FF34D399")
+            else -> Color.parseColor("#FF38BDF8")
+        }
         val timeText = if (timer.isFinished) "00:00" else timer.formattedRemaining
 
         compactLeftIcon.visibility = View.VISIBLE
@@ -2568,15 +2701,31 @@ class DynamicIslandOverlayService : Service() {
         compactLandBottomText.text = timeText
         compactLandUnreadDot.visibility = View.GONE
 
-        tvTimerLabel.text = timer.label
+        val displayTitle = if (timer.isPomodoro) timer.phaseLabel else timer.label
+        tvTimerLabel.text = displayTitle
         tvTimerStatus.text = when {
+            timer.isFinished && timer.pomodoroPhase == PomodoroPhase.FOCUS ->
+                "Fokus selesai! Waktunya istirahat & minum air"
             timer.isFinished -> getString(R.string.island_timer_finished)
+            timer.isPomodoro && timer.isRunning -> "Mode Pomodoro • ROBIT menemani"
             timer.isRunning -> "Aktivitas Langsung • Berjalan"
             else -> "Dijeda"
         }
         tvTimerCountdown.text = timer.formattedRemaining
         tvTimerCountdown.setTextColor(color)
         progressTimer.progress = timer.progressPercent
+
+        if (timer.isPomodoro) {
+            btnTimerNextPhase.visibility = View.VISIBLE
+            btnTimerNextPhase.text = if (timer.pomodoroPhase == PomodoroPhase.FOCUS) {
+                getString(R.string.island_pomodoro_start_break)
+            } else {
+                getString(R.string.island_pomodoro_next_focus)
+            }
+            btnTimerNextPhase.setTextColor(color)
+        } else {
+            btnTimerNextPhase.visibility = View.GONE
+        }
 
         val pauseResumeText = when {
             timer.isFinished -> getString(R.string.island_dismiss)
@@ -2585,7 +2734,7 @@ class DynamicIslandOverlayService : Service() {
         }
         btnTimerPauseResume.text = pauseResumeText
 
-        tvVertTimerLabel.text = timer.label
+        tvVertTimerLabel.text = displayTitle
         tvVertTimerCountdown.text = timer.formattedRemaining
         tvVertTimerCountdown.setTextColor(color)
         progressVertTimer.progress = timer.progressPercent
@@ -2839,6 +2988,7 @@ class DynamicIslandOverlayService : Service() {
         val hasSwitcherStrip = layoutActivitySwitcher.visibility == View.VISIBLE
 
         wakeUpFromAntiBurnIn(resetTranslation = true)
+        HapticFeedbackEngine.performSystemPulse(this, HapticPulse.EXPAND)
         isExpanded = true
         isShowingFloatingBanner = floatingBanner
         root.visibility = View.VISIBLE
@@ -2911,6 +3061,7 @@ class DynamicIslandOverlayService : Service() {
             exitRobotComposeMode(clearText = false)
         }
         val wasFloatingBanner = isShowingFloatingBanner
+        HapticFeedbackEngine.performSystemPulse(this, HapticPulse.TICK)
         isExpanded = false
         isQuickActionsOpen = false
         isRobotAssistantOpen = false
@@ -3232,6 +3383,23 @@ class DynamicIslandOverlayService : Service() {
                         .setDuration(650L)
                         .start()
                 }
+            }
+        }
+    }
+
+    private fun startPeriodicUpdateCheckLoop() {
+        periodicUpdateCheckJob?.cancel()
+        periodicUpdateCheckJob = serviceScope.launch {
+            delay(25_000L)
+            while (isActive) {
+                if (preferencesRepository.settings.value.autoCheckUpdatesEnabled) {
+                    AppUpdateManager.checkForUpdates(
+                        context = this@DynamicIslandOverlayService,
+                        userInitiated = false,
+                        notifyIfFound = true
+                    )
+                }
+                delay(4 * 60 * 60 * 1000L)
             }
         }
     }

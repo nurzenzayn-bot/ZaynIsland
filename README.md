@@ -12,7 +12,7 @@
 
 <br/>
 
-📌 [Tentang Proyek](#-tentang-proyek) • ✨ [Fitur Unggulan](#-fitur-unggulan) • 🗓️ [Timeline Pembaruan](#%EF%B8%8F-timeline-pembaruan-v10--v20) • 🛠️ [Arsitektur](#%EF%B8%8F-arsitektur-aplikasi) • 🔐 [Panduan Izin & HyperOS](#-panduan-izin--optimasi-hyperosmiui)
+📌 [Tentang Proyek](#-tentang-proyek) • ✨ [Fitur Unggulan](#-fitur-unggulan) • 🗓️ [Timeline Pembaruan](#%EF%B8%8F-timeline-pembaruan-v10--v21) • 🛠️ [Arsitektur](#%EF%B8%8F-arsitektur-aplikasi) • 🔐 [Panduan Izin & HyperOS](#-panduan-izin--optimasi-hyperosmiui)
 
 </div>
 
@@ -57,25 +57,27 @@ Dirancang khusus agar terasa mulus seperti komponen bawaan sistem:
 </details>
 
 <details>
-<summary><b>🎧 3. Pemutar Musik Lengkap + Seekbar & Dynamic Album Glow</b></summary>
+<summary><b>🎧 3. Pemutar Musik Lengkap, 12-Band Spectrum Equalizer & Info Media</b></summary>
 
 <br/>
 
 - ⏯️ **Kontrol Media Universal**: Bekerja mulus untuk seluruh aplikasi musik dan video (*Spotify, YouTube Music, YouTube, dll.*) melalui `MediaSessionManager`.
-- 🎚️ **Seekbar Posisi Lagu Interaktif**: Geser durasi lagu maju atau mundur langsung dari kapsul lengkap dengan ticker waktu real-time.
-- 🌈 **Dynamic Album Glow**: Warna tepi kapsul berpendar mengikuti warna dominan sampul album yang sedang diputar!
+- 🎚️ **12-Band Studio Spectrum Equalizer**: Gelombang equalizer multi-harmonik yang menari aktif saat lagu diputar dan otomatis diwarnai sesuai aksen sampul album.
+- 💿 **Info Media Lebih Lengkap**: Menampilkan nama **Album** serta lencana kecepatan putar (**1.25x / 1.5x / 2x**) di samping seekbar durasi real-time dan **Dynamic Album Glow**.
 
 </details>
 
 <details>
-<summary><b>📡 4. Live Activities (Telepon, Navigasi Maps, Download & Timer)</b></summary>
+<summary><b>📡 4. Live Activities (Pomodoro, Baterai Guard, Telepon, Maps & Download)</b></summary>
 
 <br/>
 
+- 🍅 **Mode Pomodoro & Pengingat ROBIT**: Siklus terstruktur **Fokus 25m → Istirahat 5m → Istirahat Panjang 15m** (4 siklus) lengkap dengan pengingat minum/regangkan badan oleh ROBIT & opsi auto-lanjut fase.
+- 🔋 **Penjaga Baterai Lemah & Penuh Otomatis**: Peringatan otomatis saat daya mencapai batas **15% / 20% / 25%** maupun saat pengisian **Penuh 100%** untuk menjaga kesehatan sel baterai.
 - 📞 **Kontrol Panggilan Telepon (`CATEGORY_CALL`)**: Tampilkan nama penelepon lengkap dengan tombol **Angkat**, **Tolak**, atau **Tutup** langsung di Dynamic Island.
 - 🗺️ **Indikator Navigasi Maps & Waze**: Pantau arah belokan (*maneuver hint*), nama jalan, dan jarak/ETA tanpa membuka layar penuh Maps.
 - ⬇️ **Progress Download Real-Time**: Lacak persentase unduhan file atau pembaruan aplikasi dengan progress bar halus.
-- ⏱️ **Timer Langsung & Aksi Cepat**: Mulai timer cepat (+1 Mnt, Jeda, Lanjut, Hentikan), aktifkan **Senter**, atau atur **Volume** dengan gestur tekan lama.
+- ⏱️ **Quick Settings Tile, Haptic Engine & Aksi Cepat**: Nyalakan/matikan kapsul dari panel Quick Settings Android, rasakan getar taktil **Haptic**, nyalakan **Senter**, atau atur **Volume**.
 
 </details>
 
@@ -102,12 +104,24 @@ Dirancang khusus agar terasa mulus seperti komponen bawaan sistem:
 
 ---
 
-## 🗓️ Timeline Pembaruan (v1.0 → v2.0)
+## 🗓️ Timeline Pembaruan (v1.0 → v2.1)
 
 Klik setiap versi di bawah ini untuk melihat catatan rilis lengkapnya 👇
 
 <details open>
-<summary><b>🚀 v2.0 — Rebrand "Robit Island", ROBIT Voice, Smart Reply & Multi-Activity Suite (Terbaru)</b></summary>
+<summary><b>🔥 v2.1 — Pomodoro ROBIT, Penjaga Baterai Otomatis, Spectrum 12-Band & Quick Settings Tile (Terbaru)</b></summary>
+
+- 🍅 **Mode Pomodoro & Pengingat Istirahat ROBIT**: Siklus 4 putaran (`Fokus 25m → Istirahat 5m → Istirahat Panjang 15m`), tombol lompat fase langsung di kapsul & dashboard, opsi auto-lanjut fase, serta pesan pengingat istirahat/minum + suara TTS oleh ROBIT.
+- 🔋 **Penjaga Baterai Lemah & Penuh Otomatis**: Deteksi baterai rendah dengan ambang batas pilihan (`15%`, `20%`, `25%`) dan alert **Penuh 100%** lengkap dengan kartu Coral/Emerald di kapsul & simulasi uji coba di dashboard.
+- 🎚️ **12-Band Spectrum Equalizer & Info Media Lengkap**: Equalizer studio yang bereaksi halus mengikuti playback & warna sampul album, ditambah info **Album** serta lencana kecepatan putar (`1.25x`, `1.5x`, dll.).
+- 🎛️ **Android Quick Settings Tile & Mesin Getar Haptic**: Tile **"Robit Island"** di panel notifikasi Android untuk toggle instan 1 ketukan, disertai umpan balik getar taktil (`HapticFeedbackEngine`) yang bisa diatur.
+- 🔄 **In-App Auto-Update dari GitHub Actions**: Setiap push yang menghasilkan build baru otomatis menerbitkan `update-info.json` berisi daftar commit perubahan; aplikasi menampilkan notifikasi, dialog detail pembaruan, progress unduhan langsung, dan memasang APK menimpa versi lama tanpa uninstall!
+- 📦 **Update APK Tanpa Bentrok (In-Place Update)**: Pipeline GitHub Actions & konfigurasi Gradle menjaga tanda tangan `debug.keystore` konsisten serta menaikkan `versionCode` otomatis di setiap rilis agar APK terbaru langsung bisa menimpa versi lama.
+
+</details>
+
+<details>
+<summary><b>🚀 v2.0 — Rebrand "Robit Island", ROBIT Voice, Smart Reply & Multi-Activity Suite</b></summary>
 
 - 🎨 **Rebrand Resmi & Ikon Baru**: Nama aplikasi resmi menjadi **Robit Island** dengan maskot asisten AI **ROBIT** serta ikon peluncur adaptif khusus berlatar deep cosmos `#09102A`.
 - ✨ **AI Smart Reply (`AI Balas`)**: Integrasi Gemini AI untuk menyarankan 3 balasan pesan cepat secara kontekstual langsung di kartu notifikasi.
@@ -180,12 +194,22 @@ app/src/main/java/com/example/
 │   │   ├── DynamicIslandAccessibilityService.kt # Overlay di atas status bar & deteksi fullscreen
 │   │   ├── DynamicIslandOverlayService.kt       # Engine kapsul XML/Spring/Gesture/Multi-Activity
 │   │   ├── IslandInteractiveController.kt       # MediaSession, Timer, Torch, Volume & AI Actions
-│   │   ├── IslandNotificationListenerService.kt # Penangkap chat, Call, Maps & Download progress
-│   │   └── IslandOverlayGeometry.kt             # Kalkulasi geometri potret/landscape & margin aman
+│   │   ├── IslandNotificationListenerService.kt # Penangkap chat, Call, Maps, Album/Speed & Download
+│   │   ├── IslandOverlayGeometry.kt             # Kalkulasi geometri potret/landscape & margin aman
+│   │   ├── PowerStatusReceiver.kt               # Monitor pengisian daya & Penjaga Baterai 15–25%/100%
+│   │   └── RobitQuickSettingsTileService.kt     # Quick Settings Tile 1-ketukan di panel notifikasi
 │   ├── ui/
+│   │   ├── AppUpdateCards.kt              # Banner, Kartu & Dialog Changelog Pembaruan GitHub
 │   │   ├── DynamicIslandScreen.kt         # Dashboard Material 3 (Preview, ROBIT, Studio Tema, Tester)
-│   │   └── IslandControlViewModel.kt      # State management dashboard & simulasi live
+│   │   ├── InteractiveHubCards.kt         # Hub Pomodoro, Aksi Cepat, Penjaga Baterai & Haptic
+│   │   └── IslandControlViewModel.kt      # State management dashboard, updater & simulasi live
+│   ├── update/
+│   │   └── AppUpdateManager.kt            # Cek rilis GitHub Actions, unduh APK & installer in-place
+│   ├── util/
+│   │   ├── HapticFeedbackEngine.kt        # Mesin getar taktil terpusat (Tick/Expand/Success/Alert)
+│   │   └── PermissionHelper.kt            # Cek izin Overlay, Notification Listener, & Accessibility
 │   └── view/
+│       ├── EqualizerView.kt               # Spectrum equalizer 12-band adaptif warna album
 │       ├── RobotFaceView.kt               # Kanvas wajah ROBIT kiri kamera (5 tema warna)
 │       └── RobotArmView.kt                # Kanvas tangan ROBIT kanan kamera (8 animasi gestur)
 ```

@@ -29,12 +29,16 @@ import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.RobotCompanionState
 import com.example.dynamicisland.model.RobotThemeColor
 import com.example.dynamicisland.service.DynamicIslandOverlayService
+import com.example.dynamicisland.update.AppUpdateInfo
+import com.example.dynamicisland.update.AppUpdateManager
+import com.example.dynamicisland.update.AppUpdateStatus
 import com.example.dynamicisland.util.PermissionHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class PermissionSnapshot(
     val hasOverlayPermission: Boolean = false,
@@ -60,11 +64,21 @@ data class IslandControlUiState(
 
 class IslandControlViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val repository = IslandPreferencesRepository.getInstance(application)
+    val updateStatus: StateFlow<AppUpdateStatus> = AppUpdateManager.status
+
     init {
         RobotCompanionCoordinator.init(application)
+        if (repository.settings.value.autoCheckUpdatesEnabled) {
+            viewModelScope.launch {
+                AppUpdateManager.checkForUpdates(
+                    context = application,
+                    userInitiated = false,
+                    notifyIfFound = true
+                )
+            }
+        }
     }
-
-    private val repository = IslandPreferencesRepository.getInstance(application)
     private val permissionFlow = MutableStateFlow(readPermissions(application))
 
     private val liveActivityFlow = combine(
@@ -237,6 +251,60 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(hapticFeedbackEnabled = enabled) }
+    }
+
+    fun setPomodoroAutoContinueEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(pomodoroAutoContinueEnabled = enabled) }
+    }
+
+    fun setBatteryAlertsEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(batteryAlertsEnabled = enabled) }
+    }
+
+    fun setLowBatteryThresholdPercent(percent: Int) {
+        repository.updateSettings {
+            it.copy(lowBatteryThresholdPercent = percent.coerceIn(10, 30))
+        }
+    }
+
+    fun setFullBatteryAlertEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(fullBatteryAlertEnabled = enabled) }
+    }
+
+    fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
+        repository.updateSettings { it.copy(autoCheckUpdatesEnabled = enabled) }
+    }
+
+    fun setGithubRepoOverride(rawRepo: String) {
+        val cleaned = if (rawRepo.isBlank()) "" else AppUpdateManager.normalizeRepoSlug(rawRepo)
+            .ifBlank { rawRepo.trim() }
+        repository.updateSettings { it.copy(githubRepoOverride = cleaned) }
+    }
+
+    fun dismissUpdatePrompt(versionCode: Int) {
+        repository.updateSettings { it.copy(dismissedUpdateVersionCode = versionCode) }
+    }
+
+    fun checkForUpdatesNow() {
+        viewModelScope.launch {
+            AppUpdateManager.checkForUpdates(
+                context = getApplication(),
+                userInitiated = true,
+                notifyIfFound = false
+            )
+        }
+    }
+
+    fun downloadAndInstallUpdate(info: AppUpdateInfo) {
+        AppUpdateManager.startDownloadAndInstall(getApplication(), info)
+    }
+
+    fun retryPendingApkInstall(): Boolean {
+        return AppUpdateManager.retryInstallIfReady(getApplication())
+    }
+
     fun patRobot() {
         if (IslandStateBus.isOverlayRunning.value) {
             IslandStateBus.sendOverlayCommand(IslandCommand.PatRobot)
@@ -266,6 +334,18 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
     fun startLiveTimer(durationSeconds: Int, label: String): Boolean {
         if (!IslandStateBus.isOverlayRunning.value) return false
         IslandStateBus.sendOverlayCommand(IslandCommand.StartTimer(durationSeconds, label))
+        return true
+    }
+
+    fun startPomodoroCycle(focusMinutes: Int = 25, breakMinutes: Int = 5): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.StartPomodoro(focusMinutes, breakMinutes))
+        return true
+    }
+
+    fun nextPomodoroPhase(): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.NextPomodoroPhase)
         return true
     }
 
@@ -382,6 +462,12 @@ class IslandControlViewModel(application: Application) : AndroidViewModel(applic
     fun triggerChargingSimulation(): Boolean {
         if (!IslandStateBus.isOverlayRunning.value) return false
         IslandStateBus.sendOverlayCommand(IslandCommand.SimulateChargingBanner)
+        return true
+    }
+
+    fun triggerBatteryAlertSimulation(isLow: Boolean): Boolean {
+        if (!IslandStateBus.isOverlayRunning.value) return false
+        IslandStateBus.sendOverlayCommand(IslandCommand.SimulateBatteryAlert(isLow))
         return true
     }
 

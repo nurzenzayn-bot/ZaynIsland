@@ -51,7 +51,15 @@ data class IslandSettings(
     val capsuleBorderStyle: CapsuleBorderStyle = CapsuleBorderStyle.SUBTLE_WHITE,
     val albumGlowEnabled: Boolean = true,
     val autoHideFullscreenEnabled: Boolean = true,
-    val robitVoiceEnabled: Boolean = false
+    val robitVoiceEnabled: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = true,
+    val pomodoroAutoContinueEnabled: Boolean = false,
+    val batteryAlertsEnabled: Boolean = true,
+    val lowBatteryThresholdPercent: Int = 20,
+    val fullBatteryAlertEnabled: Boolean = true,
+    val autoCheckUpdatesEnabled: Boolean = true,
+    val githubRepoOverride: String = "",
+    val dismissedUpdateVersionCode: Int = 0
 ) {
     companion object {
         const val MIN_OFFSET_X = -160
@@ -150,7 +158,9 @@ data class IslandMediaState(
     val sessionActivity: PendingIntent? = null,
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
-    val accentColor: Int = Color.parseColor("#FF38BDF8")
+    val accentColor: Int = Color.parseColor("#FF38BDF8"),
+    val albumName: String = "",
+    val playbackSpeed: Float = 1f
 )
 
 /**
@@ -209,13 +219,25 @@ data class IslandDownloadState(
 }
 
 /**
- * Live power connection & battery telemetry state.
+ * Automated battery threshold notification state.
+ */
+enum class BatteryAlertKind {
+    NONE,
+    LOW,
+    FULL
+}
+
+/**
+ * Live power connection, threshold alert, & battery telemetry state.
  */
 data class IslandBatteryState(
     val level: Int = 100,
     val isCharging: Boolean = false,
     val chargeSource: String = "Baterai",
     val isTransientBannerActive: Boolean = false,
+    val alertKind: BatteryAlertKind = BatteryAlertKind.NONE,
+    val alertMessage: String = "",
+    val isThresholdAlertActive: Boolean = false,
     val lastEventTimestamp: Long = 0L
 )
 
@@ -230,7 +252,17 @@ data class IslandAccessoryState(
 )
 
 /**
- * Live countdown / Pomodoro timer activity displayed directly inside Robit Island.
+ * Pomodoro cycle phase for structured Focus & Break sessions inside Robit Island.
+ */
+enum class PomodoroPhase {
+    NONE,
+    FOCUS,
+    SHORT_BREAK,
+    LONG_BREAK
+}
+
+/**
+ * Live countdown / Pomodoro cycle timer activity displayed directly inside Robit Island.
  */
 data class IslandTimerState(
     val isActive: Boolean = false,
@@ -238,8 +270,24 @@ data class IslandTimerState(
     val totalSeconds: Int = 0,
     val remainingSeconds: Int = 0,
     val label: String = "Timer",
-    val isFinished: Boolean = false
+    val isFinished: Boolean = false,
+    val pomodoroPhase: PomodoroPhase = PomodoroPhase.NONE,
+    val pomodoroCycle: Int = 1,
+    val totalPomodoroCycles: Int = 4,
+    val focusMinutes: Int = 25,
+    val breakMinutes: Int = 5
 ) {
+    val isPomodoro: Boolean
+        get() = pomodoroPhase != PomodoroPhase.NONE
+
+    val phaseLabel: String
+        get() = when (pomodoroPhase) {
+            PomodoroPhase.FOCUS -> "Fokus $pomodoroCycle/$totalPomodoroCycles"
+            PomodoroPhase.SHORT_BREAK -> "Istirahat 5m"
+            PomodoroPhase.LONG_BREAK -> "Istirahat Panjang"
+            PomodoroPhase.NONE -> label
+        }
+
     val formattedRemaining: String
         get() {
             val safe = remainingSeconds.coerceAtLeast(0)
@@ -285,6 +333,7 @@ sealed class MediaCommand {
 sealed class IslandCommand {
     data object ToggleExpand : IslandCommand()
     data object SimulateChargingBanner : IslandCommand()
+    data class SimulateBatteryAlert(val isLow: Boolean) : IslandCommand()
     data object Collapse : IslandCommand()
     data object OpenQuickActions : IslandCommand()
     data object OpenRobotAssistant : IslandCommand()
@@ -298,6 +347,8 @@ sealed class IslandCommand {
     data object SimulateDownload : IslandCommand()
     data object ToggleTorch : IslandCommand()
     data class StartTimer(val durationSeconds: Int, val label: String) : IslandCommand()
+    data class StartPomodoro(val focusMinutes: Int = 25, val breakMinutes: Int = 5) : IslandCommand()
+    data object NextPomodoroPhase : IslandCommand()
     data object ToggleTimerPause : IslandCommand()
     data object AddTimerMinute : IslandCommand()
     data object StopTimer : IslandCommand()

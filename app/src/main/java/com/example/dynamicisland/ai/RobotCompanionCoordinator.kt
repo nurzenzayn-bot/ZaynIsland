@@ -125,6 +125,79 @@ object RobotCompanionCoordinator {
         scheduleCompactSpeechReset(4500L)
     }
 
+    fun notifyPomodoroReminder(finishedPhase: com.example.dynamicisland.model.PomodoroPhase, cycle: Int) {
+        val (mood, gesture, compact, full) = when (finishedPhase) {
+            com.example.dynamicisland.model.PomodoroPhase.FOCUS -> QuadValues(
+                RobotMood.HAPPY,
+                RobotGesture.CHEER,
+                "Waktunya istirahat!",
+                "Sesi fokus $cycle selesai! Regangkan bahu, istirahatkan mata sejenak, dan minum air putih ya."
+            )
+            com.example.dynamicisland.model.PomodoroPhase.SHORT_BREAK,
+            com.example.dynamicisland.model.PomodoroPhase.LONG_BREAK -> QuadValues(
+                RobotMood.WAVE,
+                RobotGesture.THUMBS_UP,
+                "Siap fokus lagi?",
+                "Istirahat cukup! ROBIT siap menemanimu kembali ke sesi fokus berikutnya."
+            )
+            com.example.dynamicisland.model.PomodoroPhase.NONE -> QuadValues(
+                RobotMood.ALERT,
+                RobotGesture.POINT_UP,
+                "Timer selesai!",
+                "Waktu hitung mundur sudah habis! ROBIT siap menerima instruksi berikutnya."
+            )
+        }
+        IslandStateBus.updateRobotState { current ->
+            current.copy(
+                mood = mood,
+                gesture = gesture,
+                compactSpeech = compact,
+                isSpeaking = true,
+                fullReply = full,
+                aiError = null
+            )
+        }
+        speakIfEnabled(full)
+        scheduleCompactSpeechReset(6500L)
+    }
+
+    fun notifyBatteryThresholdAlert(isLow: Boolean, levelPercent: Int) {
+        val (mood, gesture, compact, full) = if (isLow) {
+            QuadValues(
+                RobotMood.ALERT,
+                RobotGesture.POINT_UP,
+                "Baterai $levelPercent%!",
+                "Perhatian! Daya baterai tinggal $levelPercent%. Yuk colokkan pengisi daya atau aktifkan hemat baterai."
+            )
+        } else {
+            QuadValues(
+                RobotMood.HAPPY,
+                RobotGesture.THUMBS_UP,
+                "Baterai Penuh!",
+                "Baterai sudah penuh $levelPercent%! Kamu bisa mencabut charger agar sel baterai tetap awet."
+            )
+        }
+        IslandStateBus.updateRobotState { current ->
+            current.copy(
+                mood = mood,
+                gesture = gesture,
+                compactSpeech = compact,
+                isSpeaking = true,
+                fullReply = full,
+                aiError = null
+            )
+        }
+        speakIfEnabled(full)
+        scheduleCompactSpeechReset(6000L)
+    }
+
+    private data class QuadValues(
+        val mood: RobotMood,
+        val gesture: RobotGesture,
+        val compact: String,
+        val full: String
+    )
+
     fun askRobot(prompt: String) {
         val clean = prompt.trim()
         if (clean.isEmpty()) return

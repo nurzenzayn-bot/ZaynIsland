@@ -37,12 +37,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -126,6 +128,8 @@ import com.example.dynamicisland.model.RobotCompanionState
 import com.example.dynamicisland.model.RobotGesture
 import com.example.dynamicisland.model.RobotMood
 import com.example.dynamicisland.model.RobotThemeColor
+import com.example.dynamicisland.update.AppUpdateInfo
+import com.example.dynamicisland.update.AppUpdateStatus
 import com.example.dynamicisland.view.RobotArmView
 import com.example.dynamicisland.view.RobotFaceView
 import com.example.ui.theme.AmberWarning
@@ -142,6 +146,9 @@ import kotlin.math.roundToInt
 @Composable
 fun DynamicIslandScreen(
     uiState: IslandControlUiState,
+    updateStatus: AppUpdateStatus,
+    forceOpenUpdateDialog: Boolean,
+    onConsumeForceOpenUpdateDialog: () -> Unit,
     snackbarHostState: SnackbarHostState,
     onToggleOverlay: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
@@ -171,12 +178,26 @@ fun DynamicIslandScreen(
     onToggleAlbumGlow: (Boolean) -> Unit,
     onToggleAutoHideFullscreen: (Boolean) -> Unit,
     onToggleRobitVoice: (Boolean) -> Unit,
+    onToggleHapticFeedback: (Boolean) -> Unit,
+    onTogglePomodoroAutoContinue: (Boolean) -> Unit,
+    onToggleBatteryAlerts: (Boolean) -> Unit,
+    onLowBatteryThresholdChange: (Int) -> Unit,
+    onToggleFullBatteryAlert: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onSaveGithubRepoOverride: (String) -> Unit,
+    onCheckUpdatesNow: () -> Unit,
+    onDownloadAndInstallUpdate: (AppUpdateInfo) -> Unit,
+    onDismissUpdatePrompt: (Int) -> Unit,
+    onGrantInstallPermission: () -> Unit,
+    onRetryApkInstall: () -> Unit,
     onPatRobot: () -> Unit,
     onWaveRobot: () -> Unit,
     onAskRobot: (String) -> Unit,
     onStartVoiceToRobit: () -> Unit,
     onOpenRobotInOverlay: () -> Unit,
     onStartLiveTimer: (Int, String) -> Unit,
+    onStartPomodoro: (Int, Int) -> Unit,
+    onNextPomodoroPhase: () -> Unit,
     onToggleLiveTimerPause: () -> Unit,
     onAddLiveTimerMinute: () -> Unit,
     onStopLiveTimer: () -> Unit,
@@ -184,11 +205,38 @@ fun DynamicIslandScreen(
     onOpenQuickActions: () -> Unit,
     onSendTestNotification: () -> Unit,
     onSimulateCharging: () -> Unit,
+    onSimulateBatteryAlert: (Boolean) -> Unit,
     onSimulateCall: () -> Unit,
     onSimulateNavigation: () -> Unit,
     onSimulateDownload: () -> Unit,
     onToggleLiveExpand: () -> Unit
 ) {
+    var manualOpenUpdateDialog by remember { mutableStateOf(false) }
+
+    val shouldAutoShowDialog = when (updateStatus) {
+        is AppUpdateStatus.UpdateAvailable ->
+            forceOpenUpdateDialog ||
+                manualOpenUpdateDialog ||
+                updateStatus.info.versionCode > uiState.settings.dismissedUpdateVersionCode
+        is AppUpdateStatus.ReadyToInstall ->
+            forceOpenUpdateDialog || manualOpenUpdateDialog || updateStatus.needsInstallPermission
+        else -> false
+    }
+
+    if (shouldAutoShowDialog) {
+        AppUpdateModalDialog(
+            updateStatus = updateStatus,
+            onDismiss = { versionCode ->
+                manualOpenUpdateDialog = false
+                onConsumeForceOpenUpdateDialog()
+                onDismissUpdatePrompt(versionCode)
+            },
+            onDownloadAndInstall = onDownloadAndInstallUpdate,
+            onGrantInstallPermission = onGrantInstallPermission,
+            onRetryInstall = onRetryApkInstall
+        )
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -230,6 +278,16 @@ fun DynamicIslandScreen(
             ) {
                 item(key = "header") {
                     HeaderSection(isRunning = uiState.isOverlayRunning)
+                }
+
+                item(key = "update_banner") {
+                    AppUpdateAvailableBanner(
+                        updateStatus = updateStatus,
+                        onOpenDetails = { manualOpenUpdateDialog = true },
+                        onDownloadAndInstall = onDownloadAndInstallUpdate,
+                        onGrantInstallPermission = onGrantInstallPermission,
+                        onRetryInstall = onRetryApkInstall
+                    )
                 }
 
                 item(key = "preview_stage") {
@@ -280,11 +338,39 @@ fun DynamicIslandScreen(
                         timerState = uiState.timerState,
                         isTorchOn = uiState.isTorchOn,
                         onStartTimer = onStartLiveTimer,
+                        onStartPomodoro = onStartPomodoro,
+                        onNextPomodoroPhase = onNextPomodoroPhase,
                         onToggleTimerPause = onToggleLiveTimerPause,
                         onAddTimerMinute = onAddLiveTimerMinute,
                         onStopTimer = onStopLiveTimer,
                         onToggleTorch = onToggleTorch,
                         onOpenQuickActions = onOpenQuickActions
+                    )
+                }
+
+                item(key = "battery_haptic") {
+                    BatteryGuardAndHapticCard(
+                        settings = uiState.settings,
+                        onToggleBatteryAlerts = onToggleBatteryAlerts,
+                        onLowBatteryThresholdChange = onLowBatteryThresholdChange,
+                        onToggleFullBatteryAlert = onToggleFullBatteryAlert,
+                        onTogglePomodoroAutoContinue = onTogglePomodoroAutoContinue,
+                        onToggleHapticFeedback = onToggleHapticFeedback
+                    )
+                }
+
+                item(key = "app_update") {
+                    AppUpdateCard(
+                        updateStatus = updateStatus,
+                        autoCheckEnabled = uiState.settings.autoCheckUpdatesEnabled,
+                        githubRepoOverride = uiState.settings.githubRepoOverride,
+                        onToggleAutoCheck = onToggleAutoCheckUpdates,
+                        onSaveRepoOverride = onSaveGithubRepoOverride,
+                        onCheckNow = onCheckUpdatesNow,
+                        onDownloadAndInstall = onDownloadAndInstallUpdate,
+                        onGrantInstallPermission = onGrantInstallPermission,
+                        onRetryInstall = onRetryApkInstall,
+                        onOpenDialog = { manualOpenUpdateDialog = true }
                     )
                 }
 
@@ -334,11 +420,13 @@ fun DynamicIslandScreen(
                         isOverlayRunning = uiState.isOverlayRunning,
                         onSendTestNotification = onSendTestNotification,
                         onSimulateCharging = onSimulateCharging,
+                        onSimulateBatteryAlert = onSimulateBatteryAlert,
                         onSimulateCall = onSimulateCall,
                         onSimulateNavigation = onSimulateNavigation,
                         onSimulateDownload = onSimulateDownload,
                         onOpenQuickActions = onOpenQuickActions,
                         onStartQuickTimer = { onStartLiveTimer(60, "Timer 1 Menit") },
+                        onStartPomodoro = { onStartPomodoro(25, 5) },
                         onToggleLiveExpand = onToggleLiveExpand
                     )
                 }
@@ -2838,11 +2926,13 @@ private fun LiveTesterCard(
     isOverlayRunning: Boolean,
     onSendTestNotification: () -> Unit,
     onSimulateCharging: () -> Unit,
+    onSimulateBatteryAlert: (Boolean) -> Unit,
     onSimulateCall: () -> Unit,
     onSimulateNavigation: () -> Unit,
     onSimulateDownload: () -> Unit,
     onOpenQuickActions: () -> Unit,
     onStartQuickTimer: () -> Unit,
+    onStartPomodoro: () -> Unit,
     onToggleLiveExpand: () -> Unit
 ) {
     Card(
@@ -2984,6 +3074,66 @@ private fun LiveTesterCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(text = stringResource(R.string.test_btn_timer_1m))
+                }
+
+                OutlinedButton(
+                    onClick = onStartPomodoro,
+                    modifier = Modifier.testTag("btn_test_pomodoro"),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Coffee,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_pomodoro))
+                }
+
+                OutlinedButton(
+                    onClick = { onSimulateBatteryAlert(true) },
+                    modifier = Modifier.testTag("btn_test_battery_low"),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isOverlayRunning) Color(0xFFFB7185).copy(alpha = 0.7f) else ObsidianOutline
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isOverlayRunning) Color(0xFFFB7185) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryAlert,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_battery_low))
+                }
+
+                OutlinedButton(
+                    onClick = { onSimulateBatteryAlert(false) },
+                    modifier = Modifier.testTag("btn_test_battery_full"),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryChargingFull,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.test_btn_battery_full))
                 }
 
                 OutlinedButton(

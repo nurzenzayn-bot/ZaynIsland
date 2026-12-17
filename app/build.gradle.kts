@@ -14,11 +14,20 @@ android {
 
   defaultConfig {
     val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    val rawRepo = System.getenv("GITHUB_REPOSITORY").orEmpty().trim()
+    val safeRepo = rawRepo.replace(Regex("[^A-Za-z0-9._/-]"), "")
+    val rawSha = System.getenv("GITHUB_SHA").orEmpty().trim().take(7)
+    val safeSha = rawSha.replace(Regex("[^A-Za-z0-9]"), "")
+
     applicationId = "com.aistudio.dynamicisland.k8m3vx"
     minSdk = 26
     targetSdk = 36
-    versionCode = (ciRunNumber?.plus(1)) ?: 2
-    versionName = if (ciRunNumber != null) "2.0.$ciRunNumber" else "2.0"
+    versionCode = (ciRunNumber?.plus(10)) ?: 2
+    versionName = if (ciRunNumber != null) "2.1.$ciRunNumber" else "2.1"
+
+    buildConfigField("String", "GITHUB_REPOSITORY", "\"$safeRepo\"")
+    buildConfigField("int", "CI_BUILD_NUMBER", "${ciRunNumber ?: 0}")
+    buildConfigField("String", "GIT_COMMIT_SHA", "\"$safeSha\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
