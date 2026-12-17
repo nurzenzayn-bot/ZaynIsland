@@ -708,6 +708,7 @@ class DynamicIslandOverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
+            windowAnimations = 0
             geometry.applyWindowPlacement(
                 params = this,
                 settings = settings,
@@ -1963,7 +1964,16 @@ class DynamicIslandOverlayService : Service() {
                         pillBackground,
                         targetW,
                         targetH,
-                        onComplete = { unlockWindowSize() }
+                        onComplete = {
+                            overlayRootView?.post {
+                                if (!isExpanded && !springAnimator.isMorphRunning) {
+                                    unlockWindowSize(
+                                        targetPillWidthPx = targetW,
+                                        targetPillHeightPx = targetH
+                                    )
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -3114,7 +3124,11 @@ class DynamicIslandOverlayService : Service() {
         val finalizeCompactWindow = {
             updateTouchCatcherPadding()
             syncPillContainerGravity(floatingBanner = false)
-            unlockWindowSize(applyLayoutImmediately = false)
+            unlockWindowSize(
+                applyLayoutImmediately = false,
+                targetPillWidthPx = targetW,
+                targetPillHeightPx = targetH
+            )
             windowParams?.let { params ->
                 geometry.applyWindowPlacement(
                     params = params,
@@ -3173,7 +3187,13 @@ class DynamicIslandOverlayService : Service() {
             targetCornerRadiusPx = targetRadius,
             expanding = false,
             centerContent = geometry.isLandscapeMode(),
-            onComplete = { finalizeCompactWindow() }
+            onComplete = {
+                    overlayRootView?.post {
+                        if (!isExpanded && !springAnimator.isMorphRunning) {
+                            finalizeCompactWindow()
+                        }
+                    }
+                }
         )
         }
         }
@@ -3359,8 +3379,9 @@ class DynamicIslandOverlayService : Service() {
     private fun updateTouchCatcherPadding() {
         if (!::rootTouchCatcher.isInitialized) return
         if (isExpanded) {
-            val pad = geometry.dpToPx(4)
-            rootTouchCatcher.setPadding(pad, pad, pad, pad)
+            val horiz = geometry.dpToPx(6)
+            val vert = geometry.dpToPx(4)
+            rootTouchCatcher.setPadding(horiz, vert, horiz, vert)
         } else if (geometry.isLandscapeMode()) {
             val inward = if (isUsingAccessibilityLayer) geometry.dpToPx(8) else geometry.dpToPx(16)
             val rightCutout = geometry.isCutoutOnRightSide()
@@ -3371,7 +3392,7 @@ class DynamicIslandOverlayService : Service() {
                 geometry.dpToPx(10)
             )
         } else {
-            val horiz = geometry.dpToPx(10)
+            val horiz = geometry.dpToPx(6)
             val top = geometry.dpToPx(2)
             val bottom = if (isUsingAccessibilityLayer) geometry.dpToPx(8) else geometry.dpToPx(18)
             rootTouchCatcher.setPadding(horiz, top, horiz, bottom)
@@ -3425,15 +3446,32 @@ class DynamicIslandOverlayService : Service() {
         return true
     }
 
-    private fun unlockWindowSize(applyLayoutImmediately: Boolean = true) {
+    private fun unlockWindowSize(
+        applyLayoutImmediately: Boolean = true,
+        targetPillWidthPx: Int? = null,
+        targetPillHeightPx: Int? = null
+    ) {
         val params = windowParams ?: return
-        if (params.width == WindowManager.LayoutParams.WRAP_CONTENT &&
-            params.height == WindowManager.LayoutParams.WRAP_CONTENT
+        val (nextW, nextH) = if (
+            targetPillWidthPx != null &&
+            targetPillHeightPx != null &&
+            !geometry.isLandscapeMode()
         ) {
+            val padH = if (::rootTouchCatcher.isInitialized) {
+                rootTouchCatcher.paddingLeft + rootTouchCatcher.paddingRight
+            } else 0
+            val padV = if (::rootTouchCatcher.isInitialized) {
+                rootTouchCatcher.paddingTop + rootTouchCatcher.paddingBottom
+            } else 0
+            (targetPillWidthPx + padH) to (targetPillHeightPx + padV)
+        } else {
+            WindowManager.LayoutParams.WRAP_CONTENT to WindowManager.LayoutParams.WRAP_CONTENT
+        }
+        if (params.width == nextW && params.height == nextH) {
             return
         }
-        params.width = WindowManager.LayoutParams.WRAP_CONTENT
-        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        params.width = nextW
+        params.height = nextH
         if (applyLayoutImmediately) {
             updateLayoutSafely()
         }
