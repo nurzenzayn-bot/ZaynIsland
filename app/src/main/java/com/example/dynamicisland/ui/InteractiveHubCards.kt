@@ -1,8 +1,6 @@
 package com.example.dynamicisland.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoMode
@@ -35,25 +35,18 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,14 +56,7 @@ import com.example.R
 import com.example.dynamicisland.model.IslandSettings
 import com.example.dynamicisland.model.IslandTimerState
 import com.example.dynamicisland.model.PomodoroPhase
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CoralAlert
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.EmeraldGlow
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,57 +75,50 @@ fun LiveActivityHubCard(
 ) {
     val isBreakPhase = timerState.pomodoroPhase == PomodoroPhase.SHORT_BREAK ||
         timerState.pomodoroPhase == PomodoroPhase.LONG_BREAK
+    val activeContainer = when {
+        timerState.isFinished -> MaterialTheme.colorScheme.errorContainer
+        isBreakPhase -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val activeOnContainer = when {
+        timerState.isFinished -> MaterialTheme.colorScheme.onErrorContainer
+        isBreakPhase -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
     val activeAccent = when {
-        timerState.isFinished -> CoralAlert
-        isBreakPhase -> EmeraldGlow
-        else -> ElectricCyan
+        timerState.isFinished -> MaterialTheme.colorScheme.error
+        isBreakPhase -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
     }
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Timer,
-                    contentDescription = null,
-                    tint = ElectricCyan,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = stringResource(R.string.section_live_hub),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.live_hub_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            ExpressiveSectionHeader(
+                icon = Icons.Rounded.Timer,
+                title = stringResource(R.string.section_live_hub),
+                subtitle = stringResource(R.string.live_hub_subtitle),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer
             )
 
             // Active Live Timer / Pomodoro telemetry banner when running
             if (timerState.isActive) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = activeAccent.copy(alpha = 0.1f),
-                    border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.55f))
+                    shape = RoundedCornerShape(24.dp),
+                    color = activeContainer
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -153,21 +132,20 @@ fun LiveActivityHubCard(
                                 ) {
                                     Text(
                                         text = timerState.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = activeOnContainer
                                     )
                                     if (timerState.isPomodoro) {
                                         Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = activeAccent.copy(alpha = 0.2f),
-                                            border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.55f))
+                                            shape = CircleShape,
+                                            color = activeAccent.copy(alpha = 0.22f)
                                         ) {
                                             Text(
                                                 text = timerState.phaseLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = activeAccent,
+                                                color = activeOnContainer,
                                                 fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                             )
                                         }
                                     }
@@ -179,15 +157,15 @@ fun LiveActivityHubCard(
                                         else -> "Dijeda"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (timerState.isFinished) CoralAlert else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = activeOnContainer.copy(alpha = 0.8f)
                                 )
                             }
                             Text(
                                 text = timerState.formattedRemaining,
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 24.sp,
+                                fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = activeAccent
+                                color = activeOnContainer
                             )
                         }
 
@@ -195,10 +173,10 @@ fun LiveActivityHubCard(
                             progress = { timerState.progressPercent / 100f },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp)),
+                                .height(8.dp)
+                                .clip(CircleShape),
                             color = activeAccent,
-                            trackColor = ObsidianSurfaceVariant
+                            trackColor = activeOnContainer.copy(alpha = 0.16f)
                         )
 
                         FlowRow(
@@ -206,21 +184,26 @@ fun LiveActivityHubCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onAddTimerMinute,
                                 modifier = Modifier.testTag("btn_hub_timer_plus_one"),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                border = BorderStroke(1.dp, ObsidianOutline)
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
                             ) {
                                 Text(text = stringResource(R.string.island_timer_plus_one))
                             }
                             Button(
                                 onClick = onToggleTimerPause,
                                 modifier = Modifier.testTag("btn_hub_timer_pause"),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = activeAccent,
-                                    contentColor = Color(0xFF04101A)
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             ) {
                                 Icon(
@@ -238,12 +221,15 @@ fun LiveActivityHubCard(
                                 )
                             }
                             if (timerState.isPomodoro) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = onNextPomodoroPhase,
                                     modifier = Modifier.testTag("btn_hub_pomodoro_next"),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    border = BorderStroke(1.dp, EmeraldGlow.copy(alpha = 0.65f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGlow)
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.SkipNext,
@@ -260,12 +246,15 @@ fun LiveActivityHubCard(
                                     )
                                 }
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onStopTimer,
                                 modifier = Modifier.testTag("btn_hub_timer_stop"),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.6f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CoralAlert)
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                )
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Stop,
@@ -278,15 +267,25 @@ fun LiveActivityHubCard(
                 }
             }
 
-            // Primary Pomodoro 25/5 Cycle Launch Button
+            // Primary Expressive Pomodoro 25/5 Cycle Launch Button
             Button(
                 onClick = { onStartPomodoro(25, 5) },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 52.dp)
                     .testTag("btn_hub_start_pomodoro"),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isOverlayRunning) EmeraldGlow else ObsidianSurfaceVariant,
-                    contentColor = if (isOverlayRunning) Color(0xFF04101A) else MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = if (isOverlayRunning) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    contentColor = if (isOverlayRunning) {
+                        MaterialTheme.colorScheme.onSecondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             ) {
                 Icon(
@@ -312,16 +311,22 @@ fun LiveActivityHubCard(
                     Triple(15 * 60, "Fokus 15 Mnt", "15 Mnt")
                 )
                 presets.forEach { (secs, title, shortLabel) ->
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { onStartTimer(secs, title) },
                         modifier = Modifier.testTag("btn_preset_timer_$secs"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isOverlayRunning) ElectricCyan.copy(alpha = 0.55f) else ObsidianOutline
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (isOverlayRunning) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (isOverlayRunning) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (isOverlayRunning) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     ) {
                         Icon(
@@ -344,10 +349,20 @@ fun LiveActivityHubCard(
                     onClick = onToggleTorch,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_hub_torch"),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isTorchOn) AmberWarning else ObsidianSurfaceVariant,
-                        contentColor = if (isTorchOn) Color(0xFF1A1200) else MaterialTheme.colorScheme.onSurface
+                        containerColor = if (isTorchOn) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isTorchOn) {
+                            MaterialTheme.colorScheme.onTertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
                     )
                 ) {
                     Icon(
@@ -362,17 +377,24 @@ fun LiveActivityHubCard(
                     )
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onOpenQuickActions,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_hub_quick_actions"),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.65f) else ObsidianOutline
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -388,34 +410,44 @@ fun LiveActivityHubCard(
                 }
             }
 
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            // Interactive Gestures Cheat-Sheet
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // Interactive Gestures Cheat-Sheet inside a soft tonal container
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.TouchApp,
-                    contentDescription = null,
-                    tint = EmeraldGlow,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Gestur Langsung di Kapsul:",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TouchApp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Gestur Langsung di Kapsul",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GestureBadge("Ketuk", "Melebar / Kecil")
-                GestureBadge("Tekan Lama", "Aksi Cepat")
-                GestureBadge("Geser Kiri/Kanan", "Ganti Aktivitas / Lagu")
-                GestureBadge("Geser Atas", "Kecilkan")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GestureBadge("Ketuk", "Melebar / Kecil")
+                        GestureBadge("Tekan Lama", "Aksi Cepat")
+                        GestureBadge("Geser Kiri/Kanan", "Ganti Aktivitas / Lagu")
+                        GestureBadge("Geser Atas", "Kecilkan")
+                    }
+                }
             }
         }
     }
@@ -431,101 +463,78 @@ fun BatteryGuardAndHapticCard(
     onTogglePomodoroAutoContinue: (Boolean) -> Unit,
     onToggleHapticFeedback: (Boolean) -> Unit
 ) {
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ExpressiveSectionHeader(
+            icon = Icons.Rounded.BatteryChargingFull,
+            title = stringResource(R.string.section_battery_haptic),
+            subtitle = stringResource(R.string.battery_haptic_subtitle),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = expressiveGroupItemShape(0, 4),
+                color = MaterialTheme.colorScheme.surfaceContainer
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(EmeraldGlow.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BatteryChargingFull,
-                        contentDescription = null,
-                        tint = EmeraldGlow,
-                        modifier = Modifier.size(22.dp)
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    SettingsFeatureSwitchRow(
+                        icon = Icons.Rounded.BatteryAlert,
+                        title = stringResource(R.string.feature_battery_alerts),
+                        subtitle = stringResource(R.string.feature_battery_alerts_desc),
+                        checked = settings.batteryAlertsEnabled,
+                        testTag = "switch_feature_battery_alerts",
+                        onCheckedChange = onToggleBatteryAlerts
                     )
-                }
-                Column {
-                    Text(
-                        text = stringResource(R.string.section_battery_haptic),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(R.string.battery_haptic_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
-            HubSwitchRow(
-                icon = Icons.Rounded.BatteryAlert,
-                title = stringResource(R.string.feature_battery_alerts),
-                subtitle = stringResource(R.string.feature_battery_alerts_desc),
-                checked = settings.batteryAlertsEnabled,
-                testTag = "switch_feature_battery_alerts",
-                onCheckedChange = onToggleBatteryAlerts
-            )
-
-            if (settings.batteryAlertsEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Batas Peringatan Baterai Lemah: ${settings.lowBatteryThresholdPercent}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CoralAlert
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(15, 20, 25).forEach { threshold ->
-                            val selected = settings.lowBatteryThresholdPercent == threshold
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onLowBatteryThresholdChange(threshold) },
-                                modifier = Modifier.testTag("chip_low_battery_$threshold"),
-                                label = {
-                                    Text(
-                                        text = "$threshold%",
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = CoralAlert.copy(alpha = 0.22f),
-                                    selectedLabelColor = CoralAlert,
-                                    containerColor = ObsidianSurfaceVariant,
-                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = selected,
-                                    borderColor = ObsidianOutline,
-                                    selectedBorderColor = CoralAlert
-                                )
+                    if (settings.batteryAlertsEnabled) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Batas Peringatan Baterai Lemah: ${settings.lowBatteryThresholdPercent}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error
                             )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(15, 20, 25).forEach { threshold ->
+                                    val selected = settings.lowBatteryThresholdPercent == threshold
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onLowBatteryThresholdChange(threshold) },
+                                        modifier = Modifier.testTag("chip_low_battery_$threshold"),
+                                        shape = CircleShape,
+                                        label = {
+                                            Text(
+                                                text = "$threshold%",
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        border = null
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            HubSwitchRow(
+            ExpressiveGroupedSwitchItem(
+                index = 1,
+                total = 4,
                 icon = Icons.Rounded.BatteryChargingFull,
                 title = stringResource(R.string.feature_full_battery_alert),
                 subtitle = stringResource(R.string.feature_full_battery_alert_desc),
@@ -534,9 +543,9 @@ fun BatteryGuardAndHapticCard(
                 onCheckedChange = onToggleFullBatteryAlert
             )
 
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            HubSwitchRow(
+            ExpressiveGroupedSwitchItem(
+                index = 2,
+                total = 4,
                 icon = Icons.Rounded.AutoMode,
                 title = stringResource(R.string.feature_pomodoro_auto),
                 subtitle = stringResource(R.string.feature_pomodoro_auto_desc),
@@ -545,9 +554,9 @@ fun BatteryGuardAndHapticCard(
                 onCheckedChange = onTogglePomodoroAutoContinue
             )
 
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            HubSwitchRow(
+            ExpressiveGroupedSwitchItem(
+                index = 3,
+                total = 4,
                 icon = Icons.Rounded.Vibration,
                 title = stringResource(R.string.feature_haptic_feedback),
                 subtitle = stringResource(R.string.feature_haptic_feedback_desc),
@@ -555,91 +564,48 @@ fun BatteryGuardAndHapticCard(
                 testTag = "switch_feature_haptic_feedback",
                 onCheckedChange = onToggleHapticFeedback
             )
+        }
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ElectricCyan.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DashboardCustomize,
                         contentDescription = null,
-                        tint = ElectricCyan,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Tip Quick Settings Tile: Tarik panel notifikasi Android → Edit Tile → tambahkan \"Robit Island\" untuk menyalakan atau mematikan kapsul dalam 1 ketukan.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+                Text(
+                    text = "Tip Quick Settings Tile: Tarik panel notifikasi Android → Edit Tile → tambahkan \"Robit Island\" untuk menyalakan atau mematikan kapsul dalam 1 ketukan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HubSwitchRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    testTag: String,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (checked) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag),
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF04101A),
-                checkedTrackColor = ElectricCyan,
-                uncheckedTrackColor = ObsidianSurfaceVariant
-            )
-        )
-    }
-}
-
-@Composable
 private fun GestureBadge(gesture: String, action: String) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = ObsidianSurfaceVariant,
-        border = BorderStroke(1.dp, ObsidianOutline)
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -648,14 +614,14 @@ private fun GestureBadge(gesture: String, action: String) {
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(ElectricCyan.copy(alpha = 0.16f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = gesture,
                     style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.Bold
                 )
             }
