@@ -3061,7 +3061,12 @@ class DynamicIslandOverlayService : Service() {
                 centerContent = geometry.isLandscapeMode(),
                 onComplete = null
             )   }
-            } if (resizedWindow) { root.post { runExpandMorph() } } else { runExpandMorph() }
+            }
+            if (resizedWindow) {
+                root.post { runExpandMorph() }
+            } else {
+                runExpandMorph()
+            }
                 
                 
             
@@ -3169,7 +3174,14 @@ class DynamicIslandOverlayService : Service() {
             expanding = false,
             centerContent = geometry.isLandscapeMode(),
             onComplete = { finalizeCompactWindow() }
-        ) } } if (resizedWindow) { overlayRootView?.post { runCollapseMorph() } } else { runCollapseMorph() }
+        )
+        }
+        }
+        if (resizedWindow) {
+            overlayRootView?.post { runCollapseMorph() }
+        } else {
+            runCollapseMorph()
+        }
     }
 
     private fun updateExpandedGeometryForCurrentMode() {
