@@ -23,9 +23,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Ensure debug keystore exists
+      - name: Restore persistent debug keystore
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Restored persistent debug.keystore from repository."
+          elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -36,6 +39,7 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256" || true
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
@@ -54,13 +58,13 @@ jobs:
             echo "No debug APK found!"
             exit 1
           fi
-          cp "$APK_FILE" dist/DynamicIsland-debug.apk
+          cp "$APK_FILE" dist/RobitIsland-debug.apk
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dynamic-island-debug-apk
-          path: dist/DynamicIsland-debug.apk
+          name: robit-island-debug-apk
+          path: dist/RobitIsland-debug.apk
           if-no-files-found: error
 
       - name: Publish direct APK to GitHub Releases
@@ -69,14 +73,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-debug"
-          NOTES="Build otomatis dari branch \`${GITHUB_REF_NAME}\` (commit \`${GITHUB_SHA::7}\`). Unduh **DynamicIsland-debug.apk** langsung tanpa perlu ekstrak ZIP."
+          NOTES="Build otomatis #${GITHUB_RUN_NUMBER} dari branch \`${GITHUB_REF_NAME}\` (commit \`${GITHUB_SHA::7}\`). Unduh **RobitIsland-debug.apk** dan langsung timpa/update tanpa perlu uninstall."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/DynamicIsland-debug.apk --clobber
-            gh release edit "$TAG" --title "Dynamic Island Debug APK (Latest)" --notes "$NOTES"
+            gh release upload "$TAG" dist/RobitIsland-debug.apk --clobber
+            gh release edit "$TAG" --title "Robit Island Debug APK (Latest)" --notes "$NOTES"
           else
-            gh release create "$TAG" dist/DynamicIsland-debug.apk \
+            gh release create "$TAG" dist/RobitIsland-debug.apk \
               --target "$GITHUB_SHA" \
               --prerelease \
-              --title "Dynamic Island Debug APK (Latest)" \
+              --title "Robit Island Debug APK (Latest)" \
               --notes "$NOTES"
           fi

@@ -13,11 +13,12 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
     applicationId = "com.aistudio.dynamicisland.k8m3vx"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = (ciRunNumber?.plus(1)) ?: 2
+    versionName = if (ciRunNumber != null) "2.0.$ciRunNumber" else "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
