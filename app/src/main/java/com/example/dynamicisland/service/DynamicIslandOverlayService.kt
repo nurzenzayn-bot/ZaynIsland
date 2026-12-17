@@ -3041,12 +3041,14 @@ class DynamicIslandOverlayService : Service() {
             inactiveCompact.visibility = View.GONE
             val startW = (pillContainer.layoutParams?.width?.takeIf { it > 0 } ?: pillContainer.width)
             val startH = (pillContainer.layoutParams?.height?.takeIf { it > 0 } ?: pillContainer.height)
-            lockWindowSizeForMorph(
+            val resizedWindow = lockWindowSizeForMorph(
                 widthPx = maxOf(startW, targetW),
                 heightPx = maxOf(startH, targetH),
                 applyLayoutImmediately = false
             )
-            updateLayoutSafely()
+            updateLayoutSafely() 
+            val runExpandMorph = {
+                if (isExpanded && !isShowingFloatingBanner) {
             springAnimator.animateMorph(
                 pillContainer = pillContainer,
                 pillBackground = pillBackground,
@@ -3057,8 +3059,12 @@ class DynamicIslandOverlayService : Service() {
                 targetCornerRadiusPx = targetRadius,
                 expanding = true,
                 centerContent = geometry.isLandscapeMode(),
-                onComplete = { unlockWindowSize() }
-            )
+                onComplete = null
+            )   }
+            } if (resizedWindow) { root.post { runExpandMorph() } } else { runExpandMorph() }
+                
+                
+            
         }
     }
 
@@ -3151,8 +3157,8 @@ class DynamicIslandOverlayService : Service() {
         inactiveCompact.visibility = View.GONE
         val startW = (pillContainer.layoutParams?.width?.takeIf { it > 0 } ?: pillContainer.width).coerceAtLeast(targetW)
         val startH = (pillContainer.layoutParams?.height?.takeIf { it > 0 } ?: pillContainer.height).coerceAtLeast(targetH)
-        lockWindowSizeForMorph(maxOf(startW, targetW), maxOf(startH, targetH))
-        springAnimator.animateMorph(
+        val resizedWindow = lockWindowSizeForMorph(maxOf(startW, targetW), maxOf(startH, targetH))
+     val runCollapseMorph = { if (!isExpanded) {    springAnimator.animateMorph(
             pillContainer = pillContainer,
             pillBackground = pillBackground,
             compactContent = activeCompactView(),
@@ -3162,8 +3168,8 @@ class DynamicIslandOverlayService : Service() {
             targetCornerRadiusPx = targetRadius,
             expanding = false,
             centerContent = geometry.isLandscapeMode(),
-            onComplete = finalizeCompactWindow
-        )
+            onComplete = { finalizeCompactWindow() }
+        ) } } if (resizedWindow) { overlayRootView?.post { runCollapseMorph() } } else { runCollapseMorph() }
     }
 
     private fun updateExpandedGeometryForCurrentMode() {
@@ -3239,7 +3245,7 @@ class DynamicIslandOverlayService : Service() {
                 targetCornerRadiusPx = targetRadius,
                 centerContent = geometry.isLandscapeMode() && !floatingBanner,
                 durationMs = 320L,
-                onComplete = { unlockWindowSize() }
+                onComplete = null
             )
         }
     }
@@ -3383,22 +3389,28 @@ class DynamicIslandOverlayService : Service() {
         widthPx: Int,
         heightPx: Int,
         applyLayoutImmediately: Boolean = true
-    ) {
-        val params = windowParams ?: return
+    ): Boolean {
+        val params = windowParams ?: return false
         val padH = if (::rootTouchCatcher.isInitialized) {
             rootTouchCatcher.paddingLeft + rootTouchCatcher.paddingRight
         } else 0
         val padV = if (::rootTouchCatcher.isInitialized) {
             rootTouchCatcher.paddingTop + rootTouchCatcher.paddingBottom
         } else 0
-        val targetW = (widthPx * 1.06f).toInt() + padH
-        val targetH = (heightPx * 1.06f).toInt() + padV
-        if (params.width == targetW && params.height == targetH) return
+        val marginPx = geometry.dpToPx(8)
+        val neededW = widthPx + marginPx + padH
+        val neededH = heightPx + marginPx + padV
+        val currentW = params.width
+        val currentH = params.height
+        val targetW = if (currentW > 0) maxOf(currentW, neededW) else neededW
+        val targetH = if (currentH > 0) maxOf(currentH, neededH) else neededH
+        if (currentW == targetW && currentH == targetH) return false
         params.width = targetW
         params.height = targetH
         if (applyLayoutImmediately) {
             updateLayoutSafely()
         }
+        return true
     }
 
     private fun unlockWindowSize(applyLayoutImmediately: Boolean = true) {
