@@ -71,7 +71,8 @@ class MainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             viewModel.refreshPermissions()
-                            viewModel.retryPendingApkInstall()
+                            viewModel.retryPendingApkInstall(onlyAfterPermissionGrant = true)
+                            viewModel.checkForUpdatesIfStale()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -156,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         startActivity(AppUpdateManager.createInstallPermissionIntent(context))
                     },
                     onRetryApkInstall = {
-                        viewModel.retryPendingApkInstall()
+                        viewModel.retryPendingApkInstall(onlyAfterPermissionGrant = false)
                     },
                     onPatRobot = viewModel::patRobot,
                     onWaveRobot = viewModel::waveAndGreetRobot,
