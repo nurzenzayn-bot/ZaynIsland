@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -224,8 +225,9 @@ fun SlidingPillTabBar(
             .testTag("sliding_pill_tab_bar"),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shadowElevation = 10.dp
+        tonalElevation = 4.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -260,16 +262,9 @@ fun SlidingPillTabBar(
 
                 if (leftBound != null && rightBound != null) {
                     val pillX = lerp(leftBound.first.toFloat(), rightBound.first.toFloat(), fraction).roundToInt()
-                    val pillWidthPx = lerp(leftBound.second.toFloat(), rightBound.second.toFloat(), fraction).roundToInt()
-                    val pillWidthDp by animateDpAsState(
-                        targetValue = with(density) { pillWidthPx.toDp() },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "slidingPillWidth"
-                    )
-
+                    val pillWidthDp = with(density) {
+                        lerp(leftBound.second.toFloat(), rightBound.second.toFloat(), fraction).roundToInt().toDp()
+                    }    
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(pillX, 0) }
