@@ -1,7 +1,6 @@
 package com.example.dynamicisland.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,19 +32,14 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,8 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,14 +60,7 @@ import com.example.R
 import com.example.dynamicisland.update.AppUpdateInfo
 import com.example.dynamicisland.update.AppUpdateManager
 import com.example.dynamicisland.update.AppUpdateStatus
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CoralAlert
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.EmeraldGlow
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.ObsidianOutline
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
 import java.util.Locale
 
 @Composable
@@ -90,46 +75,38 @@ fun AppUpdateAvailableBanner(
         updateStatus is AppUpdateStatus.ReadyToInstall
 
     AnimatedVisibility(visible = showBanner) {
-        Card(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("banner_update_available"),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0C2236)),
-            border = BorderStroke(1.5.dp, EmeraldGlow.copy(alpha = 0.7f))
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            tonalElevation = 4.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                EmeraldGlow.copy(alpha = 0.14f),
-                                ElectricCyan.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when (updateStatus) {
                     is AppUpdateStatus.UpdateAvailable -> {
                         val info = updateStatus.info
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(EmeraldGlow.copy(alpha = 0.2f)),
+                                    .background(MaterialTheme.colorScheme.secondary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SystemUpdate,
                                     contentDescription = null,
-                                    tint = EmeraldGlow,
+                                    tint = MaterialTheme.colorScheme.onSecondary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -137,13 +114,13 @@ fun AppUpdateAvailableBanner(
                                 Text(
                                     text = "Update Tersedia • v${info.versionName} (Build #${info.buildNumber})",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = info.changelog.firstOrNull().orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFBAE6FD),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -155,28 +132,31 @@ fun AppUpdateAvailableBanner(
                                 progress = { (updateStatus.downloadProgress / 100f).coerceIn(0f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = EmeraldGlow,
-                                trackColor = ObsidianSurfaceVariant
+                                    .height(8.dp)
+                                    .clip(CircleShape),
+                                color = MaterialTheme.colorScheme.secondary,
+                                trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.16f)
                             )
                             Text(
                                 text = "Mengunduh update… ${updateStatus.downloadProgress}% (${formatMb(updateStatus.downloadedBytes)})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = EmeraldGlow
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = onOpenDetails,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("btn_banner_view_changelog"),
-                                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan)
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    )
                                 ) {
                                     Text(text = "Detail Perubahan")
                                 }
@@ -185,9 +165,10 @@ fun AppUpdateAvailableBanner(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("btn_banner_download_update"),
+                                    shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = EmeraldGlow,
-                                        contentColor = Color(0xFF04101A)
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary
                                     )
                                 ) {
                                     Icon(
@@ -196,7 +177,7 @@ fun AppUpdateAvailableBanner(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = "Update")
+                                    Text(text = "Update", fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -210,7 +191,7 @@ fun AppUpdateAvailableBanner(
                                 "APK Update v${updateStatus.info.versionName} selesai diunduh"
                             },
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.Bold
                         )
                         Button(
@@ -221,10 +202,20 @@ fun AppUpdateAvailableBanner(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag("btn_banner_install_ready"),
+                            shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (updateStatus.needsInstallPermission) AmberWarning else EmeraldGlow,
-                                contentColor = Color(0xFF04101A)
+                                containerColor = if (updateStatus.needsInstallPermission) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.secondary
+                                },
+                                contentColor = if (updateStatus.needsInstallPermission) {
+                                    MaterialTheme.colorScheme.onTertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondary
+                                }
                             )
                         ) {
                             Icon(
@@ -274,15 +265,14 @@ fun AppUpdateCard(
     }
     var showRepoEditor by remember(effectiveRepo) { mutableStateOf(effectiveRepo.isEmpty()) }
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -292,19 +282,19 @@ fun AppUpdateCard(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ElectricCyan.copy(alpha = 0.16f)),
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SystemUpdate,
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -323,16 +313,25 @@ fun AppUpdateCard(
                             text = "Terpasang: $buildLabel",
                             fontFamily = JetBrainsMonoFontFamily,
                             style = MaterialTheme.typography.labelMedium,
-                            color = ElectricCyan
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
 
-                TextButton(
+                FilledTonalButton(
                     onClick = { showRepoEditor = !showRepoEditor },
-                    modifier = Modifier.testTag("btn_toggle_repo_editor")
+                    modifier = Modifier.testTag("btn_toggle_repo_editor"),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
-                    Text(text = if (showRepoEditor) "Tutup Repo" else "Atur Repo")
+                    Text(
+                        text = if (showRepoEditor) "Tutup" else "Atur Repo",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
 
@@ -342,72 +341,78 @@ fun AppUpdateCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleAutoCheck(!autoCheckEnabled) }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = if (autoCheckEnabled) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.feature_auto_update_check),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleAutoCheck(!autoCheckEnabled) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (autoCheckEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(22.dp)
                     )
-                    Text(
-                        text = stringResource(R.string.feature_auto_update_check_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.feature_auto_update_check),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.feature_auto_update_check_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    ExpressiveSwitch(
+                        checked = autoCheckEnabled,
+                        onCheckedChange = onToggleAutoCheck,
+                        modifier = Modifier.testTag("switch_auto_check_updates")
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Switch(
-                    checked = autoCheckEnabled,
-                    onCheckedChange = onToggleAutoCheck,
-                    modifier = Modifier.testTag("switch_auto_check_updates"),
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF04101A),
-                        checkedTrackColor = ElectricCyan,
-                        uncheckedTrackColor = ObsidianSurfaceVariant
-                    )
-                )
             }
 
             AnimatedVisibility(visible = showRepoEditor) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = repoInput,
                         onValueChange = { repoInput = it },
                         singleLine = true,
                         label = { Text("Repository GitHub (owner/repo)") },
                         placeholder = { Text(stringResource(R.string.update_repo_hint)) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ElectricCyan,
-                            unfocusedBorderColor = ObsidianOutline,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                             focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("et_github_repo_override")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 onSaveRepoOverride(repoInput)
                                 onCheckNow()
                             },
                             modifier = Modifier.testTag("btn_save_repo_and_check"),
-                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f))
+                            shape = CircleShape
                         ) {
                             Text("Simpan & Cek")
                         }
@@ -426,15 +431,19 @@ fun AppUpdateCard(
             }
 
             if (effectiveRepo.isNotEmpty() && !showRepoEditor) {
-                Text(
-                    text = "Sumber rilis: github.com/$effectiveRepo",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = "Sumber rilis: github.com/$effectiveRepo",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
             }
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
 
             // Live status panel
             when (updateStatus) {
@@ -451,46 +460,53 @@ fun AppUpdateCard(
                 }
 
                 AppUpdateStatus.Checking -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = ElectricCyan
-                        )
-                        Text(
-                            text = stringResource(R.string.update_status_checking),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ElectricCyan
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.update_status_checking),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
 
                 is AppUpdateStatus.UpToDate -> {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = EmeraldGlow.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, EmeraldGlow.copy(alpha = 0.45f))
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = EmeraldGlow,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = "${stringResource(R.string.update_status_up_to_date)} (v${updateStatus.currentVersionName})",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = EmeraldGlow
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
@@ -499,14 +515,13 @@ fun AppUpdateCard(
                 is AppUpdateStatus.UpdateAvailable -> {
                     val info = updateStatus.info
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = EmeraldGlow.copy(alpha = 0.1f),
-                        border = BorderStroke(1.dp, EmeraldGlow.copy(alpha = 0.55f))
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -517,7 +532,7 @@ fun AppUpdateCard(
                                 Text(
                                     text = "v${info.versionName} • Build #${info.buildNumber}",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = EmeraldGlow,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (info.apkSizeBytes > 0L) {
@@ -525,20 +540,20 @@ fun AppUpdateCard(
                                         text = formatMb(info.apkSizeBytes),
                                         fontFamily = JetBrainsMonoFontFamily,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                                     )
                                 }
                             }
                             Text(
                                 text = stringResource(R.string.update_whats_new_title),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             info.changelog.take(5).forEach { item ->
                                 Text(
                                     text = "• $item",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f)
                                 )
                             }
 
@@ -547,15 +562,15 @@ fun AppUpdateCard(
                                     progress = { (updateStatus.downloadProgress / 100f).coerceIn(0f, 1f) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    color = EmeraldGlow,
-                                    trackColor = ObsidianSurfaceVariant
+                                        .height(8.dp)
+                                        .clip(CircleShape),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.16f)
                                 )
                                 Text(
                                     text = "Mengunduh ${updateStatus.downloadProgress}% (${formatMb(updateStatus.downloadedBytes)})",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = EmeraldGlow
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             } else {
                                 FlowRow(
@@ -565,9 +580,10 @@ fun AppUpdateCard(
                                     Button(
                                         onClick = { onDownloadAndInstall(info) },
                                         modifier = Modifier.testTag("btn_update_download_card"),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = EmeraldGlow,
-                                            contentColor = Color(0xFF04101A)
+                                            containerColor = MaterialTheme.colorScheme.secondary,
+                                            contentColor = MaterialTheme.colorScheme.onSecondary
                                         )
                                     ) {
                                         Icon(
@@ -578,10 +594,14 @@ fun AppUpdateCard(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(text = stringResource(R.string.update_btn_download_install))
                                     }
-                                    OutlinedButton(
+                                    FilledTonalButton(
                                         onClick = onOpenDialog,
                                         modifier = Modifier.testTag("btn_update_open_modal_card"),
-                                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.5f))
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.onSurface
+                                        )
                                     ) {
                                         Text(text = "Rincian Lengkap")
                                     }
@@ -600,10 +620,20 @@ fun AppUpdateCard(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 50.dp)
                             .testTag("btn_card_install_ready"),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (updateStatus.needsInstallPermission) AmberWarning else EmeraldGlow,
-                            contentColor = Color(0xFF04101A)
+                            containerColor = if (updateStatus.needsInstallPermission) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            },
+                            contentColor = if (updateStatus.needsInstallPermission) {
+                                MaterialTheme.colorScheme.onTertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondary
+                            }
                         )
                     ) {
                         Icon(
@@ -625,43 +655,46 @@ fun AppUpdateCard(
 
                 is AppUpdateStatus.Error -> {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = CoralAlert.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.45f))
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = CoralAlert,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = updateStatus.message,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = CoralAlert
+                                color = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
                     }
                 }
             }
 
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onCheckNow,
                 enabled = updateStatus !is AppUpdateStatus.Checking &&
                     !(updateStatus is AppUpdateStatus.UpdateAvailable && updateStatus.isDownloading),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 50.dp)
                     .testTag("btn_check_updates_now"),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan)
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
@@ -671,7 +704,7 @@ fun AppUpdateCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.update_btn_check),
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -698,16 +731,25 @@ fun AppUpdateModalDialog(
                 onDismiss(info.versionCode)
             }
         },
-        containerColor = ObsidianSurface,
+        shape = RoundedCornerShape(32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         icon = {
-            Icon(
-                imageVector = Icons.Rounded.SystemUpdate,
-                contentDescription = null,
-                tint = EmeraldGlow,
-                modifier = Modifier.size(32.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         },
         title = {
             Text(
@@ -722,24 +764,23 @@ fun AppUpdateModalDialog(
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ObsidianSurfaceVariant,
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "v${BuildConfig.VERSION_NAME} → v${info.versionName} (Build #${info.buildNumber})",
                             fontFamily = JetBrainsMonoFontFamily,
                             style = MaterialTheme.typography.labelLarge,
-                            color = ElectricCyan
+                            color = MaterialTheme.colorScheme.primary
                         )
                         val meta = buildList {
                             if (info.commitSha.isNotBlank()) add("commit ${info.commitSha}")
@@ -769,7 +810,7 @@ fun AppUpdateModalDialog(
                     ) {
                         Text(
                             text = "•",
-                            color = EmeraldGlow,
+                            color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -787,14 +828,14 @@ fun AppUpdateModalDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = EmeraldGlow,
-                        trackColor = ObsidianSurfaceVariant
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                     Text(
                         text = "Mengunduh APK… ${updateStatus.downloadProgress}% (${formatMb(updateStatus.downloadedBytes)})",
                         style = MaterialTheme.typography.labelMedium,
-                        color = EmeraldGlow
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
 
@@ -802,7 +843,7 @@ fun AppUpdateModalDialog(
                     Text(
                         text = "Aktifkan izin \"Pasang aplikasi dari sumber ini\" agar Robit Island bisa memperbarui aplikasi langsung.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AmberWarning
+                        color = MaterialTheme.colorScheme.tertiary
                     )
                 }
             }
@@ -814,9 +855,10 @@ fun AppUpdateModalDialog(
                         onClick = { onDownloadAndInstall(info) },
                         enabled = !updateStatus.isDownloading,
                         modifier = Modifier.testTag("btn_dialog_download_install"),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldGlow,
-                            contentColor = Color(0xFF04101A)
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
                         )
                     ) {
                         Text(
@@ -838,9 +880,18 @@ fun AppUpdateModalDialog(
                             onRetryInstall
                         },
                         modifier = Modifier.testTag("btn_dialog_install_ready"),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (updateStatus.needsInstallPermission) AmberWarning else EmeraldGlow,
-                            contentColor = Color(0xFF04101A)
+                            containerColor = if (updateStatus.needsInstallPermission) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            },
+                            contentColor = if (updateStatus.needsInstallPermission) {
+                                MaterialTheme.colorScheme.onTertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondary
+                            }
                         )
                     ) {
                         Text(
@@ -861,7 +912,8 @@ fun AppUpdateModalDialog(
             if (updateStatus !is AppUpdateStatus.UpdateAvailable || !updateStatus.isDownloading) {
                 TextButton(
                     onClick = { onDismiss(info.versionCode) },
-                    modifier = Modifier.testTag("btn_dialog_update_later")
+                    modifier = Modifier.testTag("btn_dialog_update_later"),
+                    shape = CircleShape
                 ) {
                     Text(text = stringResource(R.string.update_btn_later))
                 }

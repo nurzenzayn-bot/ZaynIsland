@@ -2,6 +2,7 @@ package com.example.dynamicisland.ui
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -78,6 +80,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -241,13 +244,15 @@ fun DynamicIslandScreen(
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBackground),
-        containerColor = ObsidianBackground,
+            .background(MaterialTheme.colorScheme.background),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding()
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(bottom = 80.dp)
             )
         }
     ) { innerPadding ->
@@ -257,9 +262,9 @@ fun DynamicIslandScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF0A1426),
-                            ObsidianBackground,
-                            Color(0xFF050810)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.background
                         )
                     )
                 ),
@@ -315,20 +320,9 @@ fun DynamicIslandScreen(
                         onRetryInstall = onRetryApkInstall
                     )
 
-                    SlidingPillTabBar(
-                        tabs = tabs,
-                        pagerState = pagerState,
-                        accentColor = accentColor,
-                        badgeColors = tabBadges,
-                        onSelectTab = { tab ->
-                            tabScope.launch {
-                                pagerState.animateScrollToPage(tab.index)
-                            }
-                        }
-                    )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 HorizontalPager(
                     state = pagerState,
@@ -340,7 +334,7 @@ fun DynamicIslandScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 4.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 28.dp
+                        bottom = innerPadding.calculateBottomPadding() + 104.dp
                     )
 
                     when (tabs[page]) {
@@ -533,6 +527,28 @@ fun DynamicIslandScreen(
                     }
                 }
             }
+
+            // Material 3 Expressive Floating Bottom Navigation Pill Dock
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                SlidingPillTabBar(
+                    tabs = tabs,
+                    pagerState = pagerState,
+                    accentColor = accentColor,
+                    badgeColors = tabBadges,
+                    onSelectTab = { tab ->
+                        tabScope.launch {
+                            pagerState.animateScrollToPage(tab.index)
+                        }
+                    }
+                )
+            }
         }
     }
 }
@@ -542,6 +558,23 @@ private fun HeaderSection(
     isRunning: Boolean,
     onToggleStatus: () -> Unit
 ) {
+    val pillContainer by animateColorAsState(
+        targetValue = if (isRunning) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        label = "headerStatusBg"
+    )
+    val pillContent by animateColorAsState(
+        targetValue = if (isRunning) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "headerStatusContent"
+    )
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -550,7 +583,7 @@ private fun HeaderSection(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.header_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(2.dp))
@@ -564,31 +597,29 @@ private fun HeaderSection(
         Surface(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(999.dp))
+                .clip(CircleShape)
                 .clickable(onClick = onToggleStatus)
                 .testTag("header_status_pill"),
-            color = if (isRunning) EmeraldGlow.copy(alpha = 0.16f) else ObsidianSurfaceVariant,
-            shape = RoundedCornerShape(999.dp),
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isRunning) EmeraldGlow.copy(alpha = 0.6f) else ObsidianOutline
-            )
+            color = pillContainer,
+            shape = CircleShape
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (isRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant)
+                        .background(
+                            if (isRunning) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                 )
                 Text(
                     text = if (isRunning) "LIVE" else "STANDBY",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = pillContent,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -653,31 +684,29 @@ private fun InteractiveIslandPreviewCard(
     val scaledOffsetX = if (isPreviewExpanded) 0.dp else (settings.offsetXDp * 0.35f).dp
     val scaledOffsetY = (settings.offsetYDp * 0.45f).dp.coerceIn(2.dp, 24.dp)
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(174.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .height(178.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
-                                Color(0xFF0E223D),
-                                Color(0xFF10192D),
-                                Color(0xFF0A2A27)
+                                MaterialTheme.colorScheme.surfaceContainerLowest,
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
                             )
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
                     .clickable {
                         if (isPreviewExpanded) isPreviewExpanded = false
                     }
@@ -795,18 +824,15 @@ private fun InteractiveIslandPreviewCard(
                             previewMode = mode
                             previewReplyStatus = null
                         },
+                        shape = CircleShape,
                         label = { Text(text = label, style = MaterialTheme.typography.labelLarge) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ElectricCyan.copy(alpha = 0.2f),
-                            selectedLabelColor = ElectricCyan,
-                            containerColor = ObsidianSurfaceVariant
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = previewMode == mode,
-                            borderColor = ObsidianOutline,
-                            selectedBorderColor = ElectricCyan.copy(alpha = 0.7f)
-                        )
+                        border = null
                     )
                 }
             }
@@ -1857,18 +1883,14 @@ private fun RobotAssistantCard(
     }
     val moodLabel = if (gestureBadge != null) "$baseMoodLabel • $gestureBadge" else baseMoodLabel
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(
-            1.dp,
-            if (isRobotEnabled) ElectricCyan.copy(alpha = 0.55f) else ObsidianOutline
-        )
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1878,19 +1900,19 @@ private fun RobotAssistantCard(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ElectricCyan.copy(alpha = 0.16f)),
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SmartToy,
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1903,19 +1925,18 @@ private fun RobotAssistantCard(
                         Text(
                             text = moodLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (robotState.aiError != null) AmberWarning else ElectricCyan
+                            color = if (robotState.aiError != null) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
                         )
                     }
                 }
-                Switch(
+                ExpressiveSwitch(
                     checked = isRobotEnabled,
                     onCheckedChange = onToggleEnabled,
-                    modifier = Modifier.testTag("switch_robot_companion_card"),
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF04101A),
-                        checkedTrackColor = ElectricCyan,
-                        uncheckedTrackColor = ObsidianSurfaceVariant
-                    )
+                    modifier = Modifier.testTag("switch_robot_companion_card")
                 )
             }
 
@@ -1989,28 +2010,24 @@ private fun RobotAssistantCard(
 
             // Speech bubble / AI answer display
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = if (robotState.aiError != null) {
-                    AmberWarning.copy(alpha = 0.12f)
+                    MaterialTheme.colorScheme.tertiaryContainer
                 } else {
-                    ObsidianSurfaceVariant
-                },
-                border = BorderStroke(
-                    1.dp,
-                    if (robotState.aiError != null) AmberWarning.copy(alpha = 0.5f) else ObsidianOutline
-                )
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (robotState.isAiThinking) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                            strokeWidth = 2.5.dp,
                             color = eyeAccentColor
                         )
                     }
@@ -2022,7 +2039,7 @@ private fun RobotAssistantCard(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (robotState.aiError != null) {
-                            AmberWarning
+                            MaterialTheme.colorScheme.onTertiaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         }
@@ -2034,25 +2051,33 @@ private fun RobotAssistantCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onPatRobot,
                     modifier = Modifier.testTag("btn_robot_pat"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = null,
-                        tint = Color(0xFFFB7185),
+                        tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(text = stringResource(R.string.robot_btn_pat))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onWaveRobot,
                     modifier = Modifier.testTag("btn_robot_wave"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.WavingHand,
@@ -2064,15 +2089,18 @@ private fun RobotAssistantCard(
                     Text(text = stringResource(R.string.robot_btn_wave))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onVoiceToRobit,
                     modifier = Modifier.testTag("btn_robot_voice"),
-                    border = BorderStroke(1.dp, eyeAccentColor.copy(alpha = 0.55f))
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Mic,
                         contentDescription = null,
-                        tint = eyeAccentColor,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -2082,9 +2110,18 @@ private fun RobotAssistantCard(
                 Button(
                     onClick = onOpenInOverlay,
                     modifier = Modifier.testTag("btn_robot_open_overlay"),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isOverlayRunning) eyeAccentColor else ObsidianSurfaceVariant,
-                        contentColor = if (isOverlayRunning) Color(0xFF04101A) else MaterialTheme.colorScheme.onSurfaceVariant
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -2110,16 +2147,13 @@ private fun RobotAssistantCard(
                     FilterChip(
                         selected = false,
                         onClick = { onAskRobot(prompt) },
+                        shape = CircleShape,
                         label = { Text(text = chipLabel, style = MaterialTheme.typography.labelLarge) },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = ObsidianSurfaceVariant,
-                            labelColor = ElectricCyan
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.primary
                         ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = false,
-                            borderColor = ObsidianOutline
-                        )
+                        border = null
                     )
                 }
             }
@@ -2127,7 +2161,7 @@ private fun RobotAssistantCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
                     value = promptText,
@@ -2149,10 +2183,12 @@ private fun RobotAssistantCard(
                             }
                         }
                     ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ElectricCyan,
-                        unfocusedBorderColor = ObsidianOutline,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                     ),
@@ -2164,9 +2200,9 @@ private fun RobotAssistantCard(
                 Surface(
                     shape = CircleShape,
                     color = if (promptText.isNotBlank() && !robotState.isAiThinking) {
-                        ElectricCyan
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        ObsidianSurfaceVariant
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                 ) {
                     IconButton(
@@ -2179,14 +2215,14 @@ private fun RobotAssistantCard(
                         },
                         enabled = promptText.isNotBlank() && !robotState.isAiThinking,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(52.dp)
                             .testTag("btn_robot_dashboard_send")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = stringResource(R.string.robot_cd_send),
                             tint = if (promptText.isNotBlank() && !robotState.isAiThinking) {
-                                Color(0xFF04101A)
+                                MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
@@ -2209,52 +2245,27 @@ private fun AppearanceStudioCard(
 ) {
     val activeAccent = Color(settings.robotThemeColor.colorInt)
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(activeAccent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = null,
-                        tint = activeAccent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = stringResource(R.string.section_appearance_studio),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(R.string.appearance_studio_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            ExpressiveSectionHeader(
+                icon = Icons.Rounded.Palette,
+                title = stringResource(R.string.section_appearance_studio),
+                subtitle = stringResource(R.string.appearance_studio_subtitle),
+                containerColor = activeAccent.copy(alpha = 0.22f),
+                iconTint = activeAccent
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Warna Mata & Aksen ROBIT (${settings.robotThemeColor.label})",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 FlowRow(
@@ -2264,6 +2275,14 @@ private fun AppearanceStudioCard(
                     RobotThemeColor.entries.forEach { preset ->
                         val isSelected = settings.robotThemeColor == preset
                         val swatchColor = Color(preset.colorInt)
+                        val swatchCorner by animateDpAsState(
+                            targetValue = if (isSelected) 12.dp else 22.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "swatchCorner_${preset.name}"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -2277,14 +2296,9 @@ private fun AppearanceStudioCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.28f),
-                                        shape = CircleShape
-                                    ),
+                                    .size(if (isSelected) 42.dp else 36.dp)
+                                    .clip(RoundedCornerShape(swatchCorner))
+                                    .background(swatchColor),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSelected) {
@@ -2292,7 +2306,7 @@ private fun AppearanceStudioCard(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Warna ${preset.label} aktif",
                                         tint = Color(0xFF04101A),
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -2301,10 +2315,10 @@ private fun AppearanceStudioCard(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Gaya Tepi Kapsul AMOLED",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 FlowRow(
@@ -2317,6 +2331,7 @@ private fun AppearanceStudioCard(
                             selected = selected,
                             onClick = { onBorderStyleChange(style) },
                             modifier = Modifier.testTag("chip_border_${style.name.lowercase()}"),
+                            shape = CircleShape,
                             label = {
                                 Text(
                                     text = style.label,
@@ -2324,43 +2339,47 @@ private fun AppearanceStudioCard(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = activeAccent.copy(alpha = 0.22f),
-                                selectedLabelColor = activeAccent,
-                                containerColor = ObsidianSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = ObsidianOutline,
-                                selectedBorderColor = activeAccent
-                            )
+                            border = null
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            SettingsFeatureSwitchRow(
-                icon = Icons.Rounded.AutoAwesome,
-                title = stringResource(R.string.feature_album_glow),
-                subtitle = stringResource(R.string.feature_album_glow_desc),
-                checked = settings.albumGlowEnabled,
-                testTag = "switch_feature_album_glow",
-                onCheckedChange = onToggleAlbumGlow
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            SettingsFeatureSwitchRow(
-                icon = Icons.Rounded.Brightness4,
-                title = stringResource(R.string.feature_amoled_burn_in),
-                subtitle = stringResource(R.string.feature_amoled_burn_in_desc),
-                checked = settings.amoledAntiBurnInEnabled,
-                testTag = "switch_feature_amoled_burn_in",
-                onCheckedChange = onToggleAmoledAntiBurnIn
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Surface(
+                    shape = expressiveGroupItemShape(0, 2),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    SettingsFeatureSwitchRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = stringResource(R.string.feature_album_glow),
+                        subtitle = stringResource(R.string.feature_album_glow_desc),
+                        checked = settings.albumGlowEnabled,
+                        testTag = "switch_feature_album_glow",
+                        onCheckedChange = onToggleAlbumGlow,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
+                }
+                Surface(
+                    shape = expressiveGroupItemShape(1, 2),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    SettingsFeatureSwitchRow(
+                        icon = Icons.Rounded.Brightness4,
+                        title = stringResource(R.string.feature_amoled_burn_in),
+                        subtitle = stringResource(R.string.feature_amoled_burn_in_desc),
+                        checked = settings.amoledAntiBurnInEnabled,
+                        testTag = "switch_feature_amoled_burn_in",
+                        onCheckedChange = onToggleAmoledAntiBurnIn,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -2371,35 +2390,64 @@ private fun MasterToggleCard(
     hasOverlayPermission: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
-    val borderColor = if (isEnabled) ElectricCyan.copy(alpha = 0.6f) else ObsidianOutline
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isEnabled) Color(0xFF0E2034) else ObsidianSurface
+    val containerColor by animateColorAsState(
+        targetValue = if (isEnabled) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        label = "masterToggleBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isEnabled) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        label = "masterToggleContent"
+    )
+    val badgeCorner by animateDpAsState(
+        targetValue = if (isEnabled) 24.dp else 16.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
         ),
-        border = BorderStroke(1.dp, borderColor)
+        label = "masterBadgeCorner"
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(30.dp),
+        color = containerColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onToggle(!isEnabled) }
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(badgeCorner))
                     .background(
-                        if (isEnabled) ElectricCyan.copy(alpha = 0.2f) else ObsidianSurfaceVariant
+                        if (isEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Layers,
                     contentDescription = null,
-                    tint = if (isEnabled) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isEnabled) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -2408,7 +2456,7 @@ private fun MasterToggleCard(
                 Text(
                     text = stringResource(R.string.master_toggle_title),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = contentColor
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -2420,19 +2468,14 @@ private fun MasterToggleCard(
                         "Izin siap — geser untuk menampilkan kapsul melayang"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = contentColor.copy(alpha = 0.82f)
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Switch(
+            Spacer(modifier = Modifier.width(12.dp))
+            ExpressiveSwitch(
                 checked = isEnabled,
                 onCheckedChange = onToggle,
-                modifier = Modifier.testTag("master_overlay_switch"),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF04101A),
-                    checkedTrackColor = ElectricCyan,
-                    uncheckedTrackColor = ObsidianSurfaceVariant
-                )
+                modifier = Modifier.testTag("master_overlay_switch")
             )
         }
     }
@@ -2448,109 +2491,130 @@ private fun PermissionsOnboardingCard(
     onRequestPostNotifications: () -> Unit,
     onOpenHyperOsSettings: () -> Unit
 ) {
-    Card(
+    val showPostNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val totalItems = if (showPostNotif) 4 else 3
+
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.section_permissions),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        ExpressiveSectionHeader(
+            icon = Icons.Rounded.Layers,
+            title = stringResource(R.string.section_permissions),
+            subtitle = "Aktifkan izin inti agar kapsul & notifikasi berjalan mulus",
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
 
-            PermissionItemRow(
-                icon = Icons.Rounded.Layers,
-                title = stringResource(R.string.perm_overlay_title),
-                description = stringResource(R.string.perm_overlay_desc),
-                isGranted = permissions.hasOverlayPermission,
-                buttonTestTag = "btn_grant_overlay",
-                onGrantClick = onRequestOverlay
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            PermissionItemRow(
-                icon = Icons.Rounded.NotificationsActive,
-                title = stringResource(R.string.perm_notification_title),
-                description = stringResource(R.string.perm_notification_desc),
-                isGranted = permissions.hasNotificationPermission,
-                buttonTestTag = "btn_grant_notification",
-                onGrantClick = onRequestNotificationAccess
-            )
-
-            HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
-
-            PermissionItemRow(
-                icon = Icons.Rounded.TouchApp,
-                title = stringResource(R.string.perm_accessibility_title),
-                description = stringResource(R.string.perm_accessibility_desc),
-                isGranted = permissions.hasAccessibilityPermission,
-                buttonTestTag = "btn_grant_accessibility",
-                onGrantClick = onRequestAccessibility
-            )
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                HorizontalDivider(color = ObsidianOutline.copy(alpha = 0.6f))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Surface(
+                shape = expressiveGroupItemShape(0, totalItems),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
                 PermissionItemRow(
-                    icon = Icons.Rounded.PhoneAndroid,
-                    title = stringResource(R.string.perm_post_notif_title),
-                    description = stringResource(R.string.perm_post_notif_desc),
-                    isGranted = permissions.hasPostNotificationsPermission,
-                    buttonTestTag = "btn_grant_post_notif",
-                    onGrantClick = onRequestPostNotifications
+                    icon = Icons.Rounded.Layers,
+                    title = stringResource(R.string.perm_overlay_title),
+                    description = stringResource(R.string.perm_overlay_desc),
+                    isGranted = permissions.hasOverlayPermission,
+                    buttonTestTag = "btn_grant_overlay",
+                    onGrantClick = onRequestOverlay
                 )
             }
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = AmberWarning.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.35f))
+                shape = expressiveGroupItemShape(1, totalItems),
+                color = MaterialTheme.colorScheme.surfaceContainer
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                PermissionItemRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = stringResource(R.string.perm_notification_title),
+                    description = stringResource(R.string.perm_notification_desc),
+                    isGranted = permissions.hasNotificationPermission,
+                    buttonTestTag = "btn_grant_notification",
+                    onGrantClick = onRequestNotificationAccess
+                )
+            }
+
+            Surface(
+                shape = expressiveGroupItemShape(2, totalItems),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                PermissionItemRow(
+                    icon = Icons.Rounded.TouchApp,
+                    title = stringResource(R.string.perm_accessibility_title),
+                    description = stringResource(R.string.perm_accessibility_desc),
+                    isGranted = permissions.hasAccessibilityPermission,
+                    buttonTestTag = "btn_grant_accessibility",
+                    onGrantClick = onRequestAccessibility
+                )
+            }
+
+            if (showPostNotif) {
+                Surface(
+                    shape = expressiveGroupItemShape(3, totalItems),
+                    color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhoneAndroid,
-                            contentDescription = null,
-                            tint = AmberWarning,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (isHyperOsDevice) {
-                                "${stringResource(R.string.hyperos_card_title)} (Terdeteksi)"
-                            } else {
-                                stringResource(R.string.hyperos_card_title)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AmberWarning
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.hyperos_card_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    PermissionItemRow(
+                        icon = Icons.Rounded.PhoneAndroid,
+                        title = stringResource(R.string.perm_post_notif_title),
+                        description = stringResource(R.string.perm_post_notif_desc),
+                        isGranted = permissions.hasPostNotificationsPermission,
+                        buttonTestTag = "btn_grant_post_notif",
+                        onGrantClick = onRequestPostNotifications
                     )
-                    OutlinedButton(
-                        onClick = onOpenHyperOsSettings,
-                        modifier = Modifier.testTag("btn_open_hyperos_settings"),
-                        border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AmberWarning)
-                    ) {
-                        Text(text = stringResource(R.string.hyperos_open_settings))
-                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhoneAndroid,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = if (isHyperOsDevice) {
+                            "${stringResource(R.string.hyperos_card_title)} (Terdeteksi)"
+                        } else {
+                            stringResource(R.string.hyperos_card_title)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.hyperos_card_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+                Button(
+                    onClick = onOpenHyperOsSettings,
+                    modifier = Modifier.testTag("btn_open_hyperos_settings"),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.hyperos_open_settings),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -2567,30 +2631,40 @@ private fun PermissionItemRow(
     onGrantClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(42.dp)
+                .clip(if (isGranted) CircleShape else RoundedCornerShape(14.dp))
                 .background(
-                    if (isGranted) EmeraldGlow.copy(alpha = 0.16f) else ObsidianSurfaceVariant
+                    if (isGranted) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (isGranted) Icons.Rounded.CheckCircle else icon,
                 contentDescription = null,
-                tint = if (isGranted) EmeraldGlow else ElectricCyan,
+                tint = if (isGranted) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
                 modifier = Modifier.size(22.dp)
             )
         }
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
@@ -2603,13 +2677,14 @@ private fun PermissionItemRow(
         Spacer(modifier = Modifier.width(10.dp))
         if (isGranted) {
             Surface(
-                color = EmeraldGlow.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(999.dp)
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = CircleShape
             ) {
                 Text(
                     text = stringResource(R.string.perm_granted),
                     style = MaterialTheme.typography.labelMedium,
-                    color = EmeraldGlow,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
@@ -2617,13 +2692,14 @@ private fun PermissionItemRow(
             Button(
                 onClick = onGrantClick,
                 modifier = Modifier.testTag(buttonTestTag),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ElectricCyan,
-                    contentColor = Color(0xFF04101A)
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text(text = stringResource(R.string.perm_grant_action))
+                Text(text = stringResource(R.string.perm_grant_action), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2643,15 +2719,14 @@ private fun GeometryStudioCard(
     onApplyBelowStatusBarPreset: () -> Unit,
     onResetGeometry: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2660,14 +2735,22 @@ private fun GeometryStudioCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        tint = ElectricCyan,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.section_geometry),
                         style = MaterialTheme.typography.titleMedium,
@@ -2675,9 +2758,15 @@ private fun GeometryStudioCard(
                     )
                 }
 
-                TextButton(
+                FilledTonalButton(
                     onClick = onResetGeometry,
-                    modifier = Modifier.testTag("btn_reset_geometry")
+                    modifier = Modifier.testTag("btn_reset_geometry"),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.RestartAlt,
@@ -2691,47 +2780,62 @@ private fun GeometryStudioCard(
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onApplyCenterPreset,
                     modifier = Modifier.testTag("preset_center_btn"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Text(
                         text = stringResource(R.string.preset_center),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onApplyLeftPreset,
                     modifier = Modifier.testTag("preset_left_btn"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Text(
                         text = stringResource(R.string.preset_left),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onApplyMiniPreset,
                     modifier = Modifier.testTag("preset_mini_btn"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Text(
                         text = stringResource(R.string.preset_mini),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onApplyBelowStatusBarPreset,
                     modifier = Modifier.testTag("preset_below_statusbar_btn"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, EmeraldGlow.copy(alpha = 0.55f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGlow)
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                 ) {
                     Text(
                         text = stringResource(R.string.preset_below_statusbar),
@@ -2796,34 +2900,42 @@ private fun GeometrySliderRow(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Surface(
-                color = ObsidianSurfaceVariant,
-                shape = RoundedCornerShape(8.dp)
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CircleShape
             ) {
                 Text(
                     text = "$value $unit",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ElectricCyan,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            IconButton(
-                onClick = { onValueChange((value - 2).coerceIn(range.first, range.last)) },
-                modifier = Modifier.size(48.dp)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Remove,
-                    contentDescription = "Kurangi $label",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                IconButton(
+                    onClick = { onValueChange((value - 2).coerceIn(range.first, range.last)) },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Kurangi $label",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
             Slider(
                 value = value.toFloat(),
@@ -2833,20 +2945,25 @@ private fun GeometrySliderRow(
                     .weight(1f)
                     .testTag(sliderTestTag),
                 colors = SliderDefaults.colors(
-                    thumbColor = ElectricCyan,
-                    activeTrackColor = ElectricCyan,
-                    inactiveTrackColor = ObsidianSurfaceVariant
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             )
-            IconButton(
-                onClick = { onValueChange((value + 2).coerceIn(range.first, range.last)) },
-                modifier = Modifier.size(48.dp)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Tambah $label",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                IconButton(
+                    onClick = { onValueChange((value + 2).coerceIn(range.first, range.last)) },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Tambah $label",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
         }
     }
@@ -2867,15 +2984,14 @@ private fun LiveTesterCard(
     onStartPomodoro: () -> Unit,
     onToggleLiveExpand: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-        border = BorderStroke(1.dp, ObsidianOutline)
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column {
                 Text(
@@ -2892,15 +3008,24 @@ private fun LiveTesterCard(
             }
 
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = onSendTestNotification,
                     modifier = Modifier.testTag("btn_test_notification"),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isOverlayRunning) ElectricCyan else ObsidianSurfaceVariant,
-                        contentColor = if (isOverlayRunning) Color(0xFF04101A) else MaterialTheme.colorScheme.onSurfaceVariant
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -2912,15 +3037,21 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_notification))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onSimulateCall,
                     modifier = Modifier.testTag("btn_test_call"),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -2932,10 +3063,14 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_call))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onSimulateNavigation,
                     modifier = Modifier.testTag("btn_test_nav"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Navigation,
@@ -2946,10 +3081,14 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_nav))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onSimulateDownload,
                     modifier = Modifier.testTag("btn_test_download"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Download,
@@ -2960,15 +3099,21 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_download))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onSimulateCharging,
                     modifier = Modifier.testTag("btn_test_charging"),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -2980,10 +3125,14 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_charging))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onOpenQuickActions,
                     modifier = Modifier.testTag("btn_test_quick_actions"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Widgets,
@@ -2994,10 +3143,14 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_quick_actions))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onStartQuickTimer,
                     modifier = Modifier.testTag("btn_test_timer"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Timer,
@@ -3008,15 +3161,21 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_timer_1m))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onStartPomodoro,
                     modifier = Modifier.testTag("btn_test_pomodoro"),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -3028,15 +3187,21 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_pomodoro))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { onSimulateBatteryAlert(true) },
                     modifier = Modifier.testTag("btn_test_battery_low"),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOverlayRunning) Color(0xFFFB7185).copy(alpha = 0.7f) else ObsidianOutline
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isOverlayRunning) Color(0xFFFB7185) else MaterialTheme.colorScheme.onSurfaceVariant
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -3048,15 +3213,21 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_battery_low))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { onSimulateBatteryAlert(false) },
                     modifier = Modifier.testTag("btn_test_battery_full"),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOverlayRunning) EmeraldGlow.copy(alpha = 0.7f) else ObsidianOutline
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isOverlayRunning) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isOverlayRunning) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     Icon(
@@ -3068,10 +3239,14 @@ private fun LiveTesterCard(
                     Text(text = stringResource(R.string.test_btn_battery_full))
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onToggleLiveExpand,
                     modifier = Modifier.testTag("btn_test_expand"),
-                    border = BorderStroke(1.dp, ObsidianOutline)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.OpenInFull,
