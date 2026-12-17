@@ -2,8 +2,8 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <solid android:color="#26FFFFFF" />
-            <corners android:radius="6dp" />
+            <solid android:color="#FF222938" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
@@ -11,9 +11,9 @@
             <shape android:shape="rectangle">
                 <gradient
                     android:angle="0"
-                    android:endColor="#FFFBBF24"
-                    android:startColor="#FF38BDF8" />
-                <corners android:radius="6dp" />
+                    android:endColor="#FFFFD166"
+                    android:startColor="#FF70DCFF" />
+                <corners android:radius="999dp" />
             </shape>
         </clip>
     </item>
