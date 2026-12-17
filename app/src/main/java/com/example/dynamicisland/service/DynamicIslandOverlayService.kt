@@ -24,6 +24,7 @@ import android.service.notification.NotificationListenerService
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateUtils
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -34,6 +35,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -475,6 +477,7 @@ class DynamicIslandOverlayService : Service() {
         val settings = preferencesRepository.settings.value
 
         springAnimator.cancelAll()
+        unlockWindowSize(applyLayoutImmediately = false)
         updateTouchCatcherPadding()
 
         val activeLiveModes = computeActiveLiveModes(
@@ -499,6 +502,7 @@ class DynamicIslandOverlayService : Service() {
             val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
             isShowingFloatingBanner = floatingBanner
             applyExpandedPadding(floatingBanner)
+            syncPillContainerGravity(floatingBanner)
             showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
             geometry.applyWindowPlacement(
                 params = params,
@@ -538,6 +542,7 @@ class DynamicIslandOverlayService : Service() {
             updateLayoutSafely()
         } else {
             isShowingFloatingBanner = false
+            syncPillContainerGravity(floatingBanner = false)
             syncCompactContainerVisibility()
             geometry.applyWindowPlacement(
                 params = params,
@@ -1768,8 +1773,7 @@ class DynamicIslandOverlayService : Service() {
                         interactiveController.startTimer(command.durationSeconds, command.label)
                         IslandStateBus.setPreferredLiveMode(IslandDisplayMode.TIMER)
                         currentMode = IslandDisplayMode.TIMER
-                        expandPill()
-                        springAnimator.animatePulseBounce(pillContainer)
+                        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
                     }
                     is IslandCommand.StartPomodoro -> {
                         isQuickActionsOpen = false
@@ -1777,8 +1781,7 @@ class DynamicIslandOverlayService : Service() {
                         interactiveController.startPomodoroCycle(command.focusMinutes, command.breakMinutes)
                         IslandStateBus.setPreferredLiveMode(IslandDisplayMode.TIMER)
                         currentMode = IslandDisplayMode.TIMER
-                        expandPill()
-                        springAnimator.animatePulseBounce(pillContainer)
+                        if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
                     }
                     IslandCommand.NextPomodoroPhase -> {
                         interactiveController.advanceToNextPomodoroPhase()
@@ -1840,12 +1843,14 @@ class DynamicIslandOverlayService : Service() {
             snapshot.isTorchOn ||
             (nextMode == IslandDisplayMode.ROBOT && (robot.isSpeaking || robot.isAiThinking))
 
+        val isMorphing = springAnimator.isMorphRunning
         val hiddenByFullscreen = settings.autoHideFullscreenEnabled &&
             snapshot.isFullscreen &&
             !isExpanded &&
+            !isMorphing &&
             nextMode != IslandDisplayMode.CALL
 
-        val shouldBeVisible = !hiddenByFullscreen && !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded)
+        val shouldBeVisible = !hiddenByFullscreen && !(settings.autoHideWhenIdle && !hasAnyLiveBadge && !isExpanded && !isMorphing)
         overlayRootView?.visibility = if (shouldBeVisible) View.VISIBLE else View.GONE
 
         applyVisualTheme(settings, nextMode, media)
@@ -1882,8 +1887,7 @@ class DynamicIslandOverlayService : Service() {
                 bindChargingViews(battery)
                 if (battery.lastEventTimestamp != lastChargingTimestamp) {
                     lastChargingTimestamp = battery.lastEventTimestamp
-                    expandPill()
-                    springAnimator.animatePulseBounce(pillContainer)
+                    if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
                     scheduleChargingBannerReset()
                 }
             }
@@ -1892,8 +1896,7 @@ class DynamicIslandOverlayService : Service() {
                 bindAccessoryViews(accessory)
                 if (accessory.lastEventTimestamp != lastAccessoryTimestamp) {
                     lastAccessoryTimestamp = accessory.lastEventTimestamp
-                    expandPill()
-                    springAnimator.animatePulseBounce(pillContainer)
+                    if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
                     scheduleAccessoryBannerReset()
                 }
             }
@@ -1907,9 +1910,6 @@ class DynamicIslandOverlayService : Service() {
                             expandPill()
                         } else {
                             updateExpandedGeometryForCurrentMode()
-                        }
-                        if (!geometry.isFloatingBannerNotification(IslandDisplayMode.NOTIFICATION, notification)) {
-                            springAnimator.animatePulseBounce(pillContainer)
                         }
                         scheduleNotificationAutoCollapse(notification.key)
                     }
@@ -1935,7 +1935,6 @@ class DynamicIslandOverlayService : Service() {
         if (nextMode == IslandDisplayMode.CALL && call.isIncoming && call.key != lastCallKey) {
             lastCallKey = call.key
             if (!isExpanded) expandPill() else updateExpandedGeometryForCurrentMode()
-            springAnimator.animatePulseBounce(pillContainer)
         }
 
         if (isExpanded) {
@@ -1945,7 +1944,7 @@ class DynamicIslandOverlayService : Service() {
             } else {
                 showActiveExpandedPanel(nextMode, forceHorizontalBanner = floatingBanner)
             }
-        } else {
+        } else if (!springAnimator.isMorphRunning) {
             syncCompactContainerVisibility()
             if (!geometry.isLandscapeMode() && !isDraggingPosition) {
                 val targetW = geometry.computeCompactWidthPx(
@@ -1975,6 +1974,7 @@ class DynamicIslandOverlayService : Service() {
         if (isQuietIdleOrWatching &&
             !snapshot.isTorchOn &&
             !isExpanded &&
+            !springAnimator.isMorphRunning &&
             settings.amoledAntiBurnInEnabled &&
             shouldBeVisible
         ) {
@@ -2987,24 +2987,6 @@ class DynamicIslandOverlayService : Service() {
         val floatingBanner = geometry.isFloatingBannerNotification(currentMode, notif)
         val hasSwitcherStrip = layoutActivitySwitcher.visibility == View.VISIBLE
 
-        wakeUpFromAntiBurnIn(resetTranslation = true)
-        HapticFeedbackEngine.performSystemPulse(this, HapticPulse.EXPAND)
-        isExpanded = true
-        isShowingFloatingBanner = floatingBanner
-        root.visibility = View.VISIBLE
-        updateTouchCatcherPadding()
-        applyExpandedPadding(floatingBanner)
-        showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
-
-        geometry.applyWindowPlacement(
-            params = params,
-            settings = settings,
-            expanded = true,
-            isFloatingBanner = floatingBanner,
-            isUsingAccessibilityLayer = isUsingAccessibilityLayer
-        )
-        updateLayoutSafely()
-
         val targetW = geometry.computeExpandedWidthPx(
             mode = currentMode,
             isFloatingBanner = floatingBanner,
@@ -3022,7 +3004,27 @@ class DynamicIslandOverlayService : Service() {
         )
         val targetRadius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
 
+        wakeUpFromAntiBurnIn(resetTranslation = true)
+        HapticFeedbackEngine.performSystemPulse(this, HapticPulse.EXPAND)
+        isExpanded = true
+        isShowingFloatingBanner = floatingBanner
+        root.visibility = View.VISIBLE
+        updateTouchCatcherPadding()
+        applyExpandedPadding(floatingBanner)
+        syncPillContainerGravity(floatingBanner)
+        showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
+
+        geometry.applyWindowPlacement(
+            params = params,
+            settings = settings,
+            expanded = true,
+            isFloatingBanner = floatingBanner,
+            isUsingAccessibilityLayer = isUsingAccessibilityLayer
+        )
+
         if (floatingBanner) {
+            unlockWindowSize(applyLayoutImmediately = false)
+            updateLayoutSafely()
             compactLayout.visibility = View.GONE
             compactLandscapeLayout.visibility = View.GONE
             springAnimator.animateFloatingBannerIn(
@@ -3037,7 +3039,14 @@ class DynamicIslandOverlayService : Service() {
         } else {
             val inactiveCompact = if (geometry.isLandscapeMode()) compactLayout else compactLandscapeLayout
             inactiveCompact.visibility = View.GONE
-            lockWindowSizeForMorph(targetW, targetH)
+            val startW = (pillContainer.layoutParams?.width?.takeIf { it > 0 } ?: pillContainer.width)
+            val startH = (pillContainer.layoutParams?.height?.takeIf { it > 0 } ?: pillContainer.height)
+            lockWindowSizeForMorph(
+                widthPx = maxOf(startW, targetW),
+                heightPx = maxOf(startH, targetH),
+                applyLayoutImmediately = false
+            )
+            updateLayoutSafely()
             springAnimator.animateMorph(
                 pillContainer = pillContainer,
                 pillBackground = pillBackground,
@@ -3047,6 +3056,7 @@ class DynamicIslandOverlayService : Service() {
                 targetHeightPx = targetH,
                 targetCornerRadiusPx = targetRadius,
                 expanding = true,
+                centerContent = geometry.isLandscapeMode(),
                 onComplete = { unlockWindowSize() }
             )
         }
@@ -3066,7 +3076,6 @@ class DynamicIslandOverlayService : Service() {
         isQuickActionsOpen = false
         isRobotAssistantOpen = false
         isShowingFloatingBanner = false
-        updateTouchCatcherPadding()
 
         val settings = preferencesRepository.settings.value
         val robot = IslandStateBus.robotState.value
@@ -3092,7 +3101,9 @@ class DynamicIslandOverlayService : Service() {
         val targetRadius = minOf(targetW, targetH) / 2f
 
         val finalizeCompactWindow = {
-            unlockWindowSize()
+            updateTouchCatcherPadding()
+            syncPillContainerGravity(floatingBanner = false)
+            unlockWindowSize(applyLayoutImmediately = false)
             windowParams?.let { params ->
                 geometry.applyWindowPlacement(
                     params = params,
@@ -3138,10 +3149,9 @@ class DynamicIslandOverlayService : Service() {
 
         val inactiveCompact = if (geometry.isLandscapeMode()) compactLayout else compactLandscapeLayout
         inactiveCompact.visibility = View.GONE
-        lockWindowSizeForMorph(
-            maxOf(pillContainer.width, targetW),
-            maxOf(pillContainer.height, targetH)
-        )
+        val startW = (pillContainer.layoutParams?.width?.takeIf { it > 0 } ?: pillContainer.width).coerceAtLeast(targetW)
+        val startH = (pillContainer.layoutParams?.height?.takeIf { it > 0 } ?: pillContainer.height).coerceAtLeast(targetH)
+        lockWindowSizeForMorph(maxOf(startW, targetW), maxOf(startH, targetH))
         springAnimator.animateMorph(
             pillContainer = pillContainer,
             pillBackground = pillBackground,
@@ -3151,6 +3161,7 @@ class DynamicIslandOverlayService : Service() {
             targetHeightPx = targetH,
             targetCornerRadiusPx = targetRadius,
             expanding = false,
+            centerContent = geometry.isLandscapeMode(),
             onComplete = finalizeCompactWindow
         )
     }
@@ -3167,18 +3178,8 @@ class DynamicIslandOverlayService : Service() {
         isShowingFloatingBanner = floatingBanner
 
         applyExpandedPadding(floatingBanner)
+        syncPillContainerGravity(floatingBanner)
         showActiveExpandedPanel(currentMode, forceHorizontalBanner = floatingBanner)
-
-        if (changedPlacementMode) {
-            geometry.applyWindowPlacement(
-                params = params,
-                settings = settings,
-                expanded = true,
-                isFloatingBanner = floatingBanner,
-                isUsingAccessibilityLayer = isUsingAccessibilityLayer
-            )
-            updateLayoutSafely()
-        }
 
         val targetW = geometry.computeExpandedWidthPx(
             mode = currentMode,
@@ -3197,7 +3198,19 @@ class DynamicIslandOverlayService : Service() {
         )
         val targetRadius = geometry.computeExpandedCornerRadiusPx(floatingBanner)
 
+        if (changedPlacementMode) {
+            geometry.applyWindowPlacement(
+                params = params,
+                settings = settings,
+                expanded = true,
+                isFloatingBanner = floatingBanner,
+                isUsingAccessibilityLayer = isUsingAccessibilityLayer
+            )
+        }
+
         if (floatingBanner && changedPlacementMode) {
+            unlockWindowSize(applyLayoutImmediately = false)
+            updateLayoutSafely()
             springAnimator.animateFloatingBannerIn(
                 pillContainer = pillContainer,
                 pillBackground = pillBackground,
@@ -3208,8 +3221,15 @@ class DynamicIslandOverlayService : Service() {
                 targetCornerRadiusPx = targetRadius
             )
         } else {
-            lockWindowSizeForMorph(targetW, targetH)
-            springAnimator.animateMorph(
+            val startW = pillContainer.layoutParams?.width?.takeIf { it > 0 } ?: pillContainer.width
+            val startH = pillContainer.layoutParams?.height?.takeIf { it > 0 } ?: pillContainer.height
+            lockWindowSizeForMorph(
+                widthPx = maxOf(startW, targetW),
+                heightPx = maxOf(startH, targetH),
+                applyLayoutImmediately = false
+            )
+            updateLayoutSafely()
+            springAnimator.animateResizeExpanded(
                 pillContainer = pillContainer,
                 pillBackground = pillBackground,
                 compactContent = activeCompactView(),
@@ -3217,7 +3237,7 @@ class DynamicIslandOverlayService : Service() {
                 targetWidthPx = targetW,
                 targetHeightPx = targetH,
                 targetCornerRadiusPx = targetRadius,
-                expanding = true,
+                centerContent = geometry.isLandscapeMode() && !floatingBanner,
                 durationMs = 320L,
                 onComplete = { unlockWindowSize() }
             )
@@ -3229,6 +3249,10 @@ class DynamicIslandOverlayService : Service() {
         if (overlayRootView == null) return
 
         val floatingBanner = isExpanded && isShowingFloatingBanner
+        if (!springAnimator.isMorphRunning) {
+            unlockWindowSize(applyLayoutImmediately = false)
+        }
+        syncPillContainerGravity(floatingBanner)
         geometry.applyWindowPlacement(
             params = params,
             settings = settings,
@@ -3237,7 +3261,7 @@ class DynamicIslandOverlayService : Service() {
             isUsingAccessibilityLayer = isUsingAccessibilityLayer
         )
 
-        if (!isExpanded) {
+        if (!isExpanded && !springAnimator.isMorphRunning) {
             syncCompactContainerVisibility()
             val liveModes = computeActiveLiveModes(
                 settings = settings,
@@ -3264,11 +3288,24 @@ class DynamicIslandOverlayService : Service() {
                 height = compactH
             }
             pillBackground?.cornerRadius = minOf(compactW, compactH) / 2f
-        } else {
+        } else if (isExpanded) {
             applyExpandedPadding(floatingBanner)
         }
 
         updateLayoutSafely()
+    }
+
+    private fun syncPillContainerGravity(floatingBanner: Boolean) {
+        val lp = pillContainer.layoutParams as? FrameLayout.LayoutParams ?: return
+        val desiredGravity = if (geometry.isLandscapeMode() && !floatingBanner) {
+            Gravity.CENTER_VERTICAL or (if (geometry.isCutoutOnRightSide()) Gravity.RIGHT else Gravity.LEFT)
+        } else {
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        }
+        if (lp.gravity != desiredGravity) {
+            lp.gravity = desiredGravity
+            pillContainer.layoutParams = lp
+        }
     }
 
     private fun applyExpandedPadding(isFloatingBanner: Boolean) {
@@ -3339,20 +3376,32 @@ class DynamicIslandOverlayService : Service() {
      * melakukan relayout + resize surface lewat binder — puluhan kali per animasi.
      * Itu penyebab utama animasi terasa "patah-patah".
      *
-     * Solusinya: kunci ukuran window ke ukuran terbesar (plus margin untuk overshoot spring)
-     * selama morph, sehingga animasi berjalan penuh di dalam surface yang sudah stabil.
+     * Solusinya: kunci ukuran window ke ukuran terbesar (ditambah padding rootTouchCatcher
+     * dan margin untuk overshoot spring) selama morph agar animasi berjalan penuh tanpa terpotong.
      */
-    private fun lockWindowSizeForMorph(widthPx: Int, heightPx: Int) {
+    private fun lockWindowSizeForMorph(
+        widthPx: Int,
+        heightPx: Int,
+        applyLayoutImmediately: Boolean = true
+    ) {
         val params = windowParams ?: return
-        val targetW = (widthPx * 1.08f).toInt()
-        val targetH = (heightPx * 1.08f).toInt()
+        val padH = if (::rootTouchCatcher.isInitialized) {
+            rootTouchCatcher.paddingLeft + rootTouchCatcher.paddingRight
+        } else 0
+        val padV = if (::rootTouchCatcher.isInitialized) {
+            rootTouchCatcher.paddingTop + rootTouchCatcher.paddingBottom
+        } else 0
+        val targetW = (widthPx * 1.06f).toInt() + padH
+        val targetH = (heightPx * 1.06f).toInt() + padV
         if (params.width == targetW && params.height == targetH) return
         params.width = targetW
         params.height = targetH
-        updateLayoutSafely()
+        if (applyLayoutImmediately) {
+            updateLayoutSafely()
+        }
     }
 
-    private fun unlockWindowSize() {
+    private fun unlockWindowSize(applyLayoutImmediately: Boolean = true) {
         val params = windowParams ?: return
         if (params.width == WindowManager.LayoutParams.WRAP_CONTENT &&
             params.height == WindowManager.LayoutParams.WRAP_CONTENT
@@ -3361,7 +3410,9 @@ class DynamicIslandOverlayService : Service() {
         }
         params.width = WindowManager.LayoutParams.WRAP_CONTENT
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
-        updateLayoutSafely()
+        if (applyLayoutImmediately) {
+            updateLayoutSafely()
+        }
     }
 
     private fun startAntiBurnInLoop() {
@@ -3373,7 +3424,8 @@ class DynamicIslandOverlayService : Service() {
                 if (settings.amoledAntiBurnInEnabled &&
                     overlayRootView?.visibility == View.VISIBLE &&
                     !isExpanded &&
-                    !isDraggingPosition
+                    !isDraggingPosition &&
+                    !springAnimator.isMorphRunning
                 ) {
                     burnInStepIndex = (burnInStepIndex + 1) % BURN_IN_SHIFTS_DP.size
                     val (dxDp, dyDp) = BURN_IN_SHIFTS_DP[burnInStepIndex]
