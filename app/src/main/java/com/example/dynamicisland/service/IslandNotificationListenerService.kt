@@ -777,8 +777,6 @@ class IslandNotificationListenerService : NotificationListenerService() {
                         val handledBySession = dispatchMediaKeyToController(controller, idempotentKey)
                         if (!handledBySession) {
                             dispatchMediaKeyViaAudioManager(idempotentKey)
-                        } else {
-                            dispatchMediaKeyViaAudioManager(idempotentKey)
                         }
                         delay(160L)
                         val afterKeyState = controller.playbackState?.state ?: PlaybackState.STATE_NONE
