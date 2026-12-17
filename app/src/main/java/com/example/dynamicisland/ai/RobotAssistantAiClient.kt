@@ -32,14 +32,15 @@ data class RobotAiResponse(
 
 /**
  * Gemini-powered assistant brain for the Dynamic Island robot companion ("ROBIT"),
- * using Firebase AI Logic with gemini-4-hydrogen (ThinkingLevel.LOW) and automatic
- * split-timeout failover to gemini-3.5-flash-lite (ThinkingLevel.MINIMAL).
+ * using Firebase AI Logic. Jalur utama memakai gemini-3.5-flash-lite (ThinkingLevel.MINIMAL)
+ * agar respons cepat, dengan failover otomatis ke gemini-4-hydrogen (ThinkingLevel.LOW)
+ * bila jalur cepat gagal atau kehabisan waktu.
  */
 object RobotAssistantAiClient {
 
     private const val TAG = "RobotAssistantAi"
-    private const val PRIMARY_TIMEOUT_MS = 25_000L
-    private const val FALLBACK_TIMEOUT_MS = 35_000L
+    private const val PRIMARY_TIMEOUT_MS = 12_000L
+    private const val FALLBACK_TIMEOUT_MS = 25_000L
 
     private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
     private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -120,15 +121,9 @@ object RobotAssistantAiClient {
         }
     }
 
+    // Model cepat jadi jalur utama supaya jawaban muncul < 2 detik.
+    // Model "thinking" hanya dipakai sebagai cadangan kalau jalur cepat gagal.
     private val primaryModel: GenerativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW, robotResponseSchema),
-            systemInstruction = assistantInstruction
-        )
-    }
-
-    private val fallbackModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
             generationConfig = buildConfig(ThinkingLevel.MINIMAL, robotResponseSchema),
@@ -136,18 +131,26 @@ object RobotAssistantAiClient {
         )
     }
 
-    private val primarySmartReplyModel: GenerativeModel by lazy {
+    private val fallbackModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW, smartReplySchema),
+            generationConfig = buildConfig(ThinkingLevel.LOW, robotResponseSchema),
+            systemInstruction = assistantInstruction
+        )
+    }
+
+    private val primarySmartReplyModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, smartReplySchema),
             systemInstruction = smartReplyInstruction
         )
     }
 
     private val fallbackSmartReplyModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildConfig(ThinkingLevel.MINIMAL, smartReplySchema),
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildConfig(ThinkingLevel.LOW, smartReplySchema),
             systemInstruction = smartReplyInstruction
         )
     }
