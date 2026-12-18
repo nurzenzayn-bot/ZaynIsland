@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentName
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -279,6 +281,15 @@ class DynamicIslandOverlayService : Service() {
     private lateinit var progressQuickVolume: ProgressBar
     private lateinit var tvQuickVolumePercent: TextView
     private lateinit var btnQuickVolUp: ImageButton
+    private lateinit var btnQuickClipSave: TextView
+    private lateinit var tvQuickClip1: TextView
+    private lateinit var tvQuickClip2: TextView
+    private lateinit var tvQuickClip3: TextView
+    private val clipboardHistory = ArrayDeque<String>()
+    private var clipboardManager: ClipboardManager? = null
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        captureCurrentClipboard(showFeedback = false)
+    }
 
     // Vertical Quick Actions views
     private lateinit var tvVertQuickBattery: TextView
@@ -577,6 +588,11 @@ class DynamicIslandOverlayService : Service() {
 
     override fun onDestroy() {
         DynamicIslandAccessibilityService.onWindowStateChangedCallback = null
+        try {
+            clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        } catch (_: Exception) {
+            // Ignore cleanup failure
+        }
         IslandStateBus.setOverlayRunning(false)
         RobitQuickSettingsTileService.requestRefresh(this)
         longPressJob?.cancel()
@@ -970,6 +986,17 @@ class DynamicIslandOverlayService : Service() {
         progressQuickVolume = root.findViewById(R.id.progress_quick_volume)
         tvQuickVolumePercent = root.findViewById(R.id.tv_quick_volume_percent)
         btnQuickVolUp = root.findViewById(R.id.btn_quick_vol_up)
+        btnQuickClipSave = root.findViewById(R.id.btn_quick_clip_save)
+        tvQuickClip1 = root.findViewById(R.id.tv_quick_clip_1)
+        tvQuickClip2 = root.findViewById(R.id.tv_quick_clip_2)
+        tvQuickClip3 = root.findViewById(R.id.tv_quick_clip_3)
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        try {
+            clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
+        } catch (_: Exception) {
+            // Ignore registration failure
+        }
+        renderQuickClipboardChips()
 
         tvVertQuickBattery = root.findViewById(R.id.tv_vert_quick_battery)
         btnVertQuickCollapse = root.findViewById(R.id.btn_vert_quick_collapse)
@@ -1323,6 +1350,15 @@ class DynamicIslandOverlayService : Service() {
         btnQuickOpenApp.setOnClickListener { openMainSettingsActivity() }
         btnQuickVolDown.setOnClickListener(volDownHandler)
         btnQuickVolUp.setOnClickListener(volUpHandler)
+        btnQuickClipSave.setOnClickListener {
+            HapticFeedbackEngine.performViewPulse(it, HapticPulse.TICK)
+            captureCurrentClipboard(showFeedback = true)
+        }
+        listOf(tvQuickClip1, tvQuickClip2, tvQuickClip3).forEachIndexed { idx, chip ->
+            chip.setOnClickListener {
+                copyHistoryClipToClipboard(idx, chip)
+            }
+        }
 
         btnVertQuickCollapse.setOnClickListener { collapsePill() }
         btnVertQuickTorch.setOnClickListener(torchHandler)
@@ -2945,12 +2981,82 @@ class DynamicIslandOverlayService : Service() {
 
     private fun openQuickActionsHub() {
         interactiveController.syncMediaVolume()
+        captureCurrentClipboard(showFeedback = false)
+        renderQuickClipboardChips()
         isQuickActionsOpen = true
         currentMode = IslandDisplayMode.QUICK_ACTIONS
         if (!isExpanded) {
             expandPill()
         } else {
             updateExpandedGeometryForCurrentMode()
+        }
+    }
+
+    private fun captureCurrentClipboard(showFeedback: Boolean) {
+        val cm = clipboardManager ?: return
+        val rawText = try {
+            cm.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(this)
+                ?.toString()
+                ?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        if (!rawText.isNullOrBlank()) {
+            clipboardHistory.remove(rawText)
+            clipboardHistory.addFirst(rawText)
+            while (clipboardHistory.size > 3) {
+                clipboardHistory.removeLast()
+            }
+            renderQuickClipboardChips()
+            if (showFeedback && ::btnQuickClipSave.isInitialized) {
+                btnQuickClipSave.text = "Tersimpan"
+                btnQuickClipSave.postDelayed({
+                    if (::btnQuickClipSave.isInitialized) btnQuickClipSave.text = "+ Klip"
+                }, 900L)
+            }
+        } else if (showFeedback && ::btnQuickClipSave.isInitialized) {
+            btnQuickClipSave.text = "Kosong"
+            btnQuickClipSave.postDelayed({
+                if (::btnQuickClipSave.isInitialized) btnQuickClipSave.text = "+ Klip"
+            }, 900L)
+        }
+    }
+
+    private fun copyHistoryClipToClipboard(index: Int, chip: TextView) {
+        val clipText = clipboardHistory.elementAtOrNull(index) ?: run {
+            captureCurrentClipboard(showFeedback = true)
+            return
+        }
+        try {
+            clipboardManager?.setPrimaryClip(ClipData.newPlainText("Robit Clip", clipText))
+            HapticFeedbackEngine.performViewPulse(chip, HapticPulse.EXPAND)
+            chip.text = "Disalin!"
+            chip.postDelayed({ renderQuickClipboardChips() }, 900L)
+        } catch (_: Exception) {
+            // Ignore clipboard write failure
+        }
+    }
+
+    private fun renderQuickClipboardChips() {
+        if (!::tvQuickClip1.isInitialized) return
+        val chips = listOf(tvQuickClip1, tvQuickClip2, tvQuickClip3)
+        if (clipboardHistory.isEmpty()) {
+            tvQuickClip1.visibility = View.VISIBLE
+            tvQuickClip1.text = "Ketuk + Klip"
+            tvQuickClip2.visibility = View.GONE
+            tvQuickClip3.visibility = View.GONE
+            return
+        }
+        chips.forEachIndexed { idx, chip ->
+            val item = clipboardHistory.elementAtOrNull(idx)
+            if (item != null) {
+                chip.visibility = View.VISIBLE
+                chip.text = item.replace('\n', ' ')
+            } else {
+                chip.visibility = View.GONE
+            }
         }
     }
 
