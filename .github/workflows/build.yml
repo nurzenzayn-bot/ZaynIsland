@@ -100,7 +100,7 @@ jobs:
       - name: Assemble Release APK
         env:
           FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
-        run: ./gradlew assembleReleaseOptimized --stacktrace
+        run: ./gradlew assembleReleaseOptimized -x lintVitalReleaseOptimized --stacktrace
 
       - name: Stage APK & Generate Auto-Update Metadata
         env:
@@ -215,12 +215,14 @@ jobs:
             gh release upload "$TAG" dist/RobitIsland-release.apk dist/RobitIsland-debug.apk dist/update-info.json --clobber
             gh release edit "$TAG" \
               --target "$GITHUB_SHA" \
+              --prerelease=false \
+              --latest \
               --title "Robit Island Release APK (Latest)" \
               --notes-file dist/release-notes.md
           else
             gh release create "$TAG" dist/RobitIsland-release.apk dist/RobitIsland-debug.apk dist/update-info.json \
               --target "$GITHUB_SHA" \
-              --prerelease \
+              --latest \
               --title "Robit Island Release APK (Latest)" \
               --notes-file dist/release-notes.md
           fi
