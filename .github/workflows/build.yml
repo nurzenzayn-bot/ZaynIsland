@@ -100,7 +100,7 @@ jobs:
       - name: Assemble Release APK
         env:
           FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
-        run: ./gradlew assembleReleaseOptimized -x lintVitalReleaseOptimized --stacktrace
+        run: ./gradlew assembleReleaseOptimized --stacktrace
 
       - name: Stage APK & Generate Auto-Update Metadata
         env:
