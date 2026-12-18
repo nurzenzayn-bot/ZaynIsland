@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Android Release APK
 
 on:
   push:
@@ -97,10 +97,10 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Assemble Debug APK
+      - name: Assemble Release APK
         env:
           FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleReleaseOptimized --stacktrace
 
       - name: Stage APK & Generate Auto-Update Metadata
         env:
@@ -111,11 +111,12 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           mkdir -p dist
-          APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
+          APK_FILE=$(find app/build/outputs/apk/releaseOptimized -maxdepth 1 -name "*.apk" | head -n 1)
           if [ -z "$APK_FILE" ]; then
-            echo "No debug APK found!"
+            echo "No release APK found!"
             exit 1
           fi
+          cp "$APK_FILE" dist/RobitIsland-release.apk
           cp "$APK_FILE" dist/RobitIsland-debug.apk
 
           python3 - <<'PY'
@@ -132,7 +133,7 @@ jobs:
           short_sha = sha[:7]
           branch = os.environ.get("PUSH_REF_NAME", "main")
           before_sha = os.environ.get("BEFORE_SHA", "")
-          apk_size = os.path.getsize("dist/RobitIsland-debug.apk")
+          apk_size = os.path.getsize("dist/RobitIsland-release.apk")
 
           commits = []
           zero_sha = "0" * 40
@@ -160,7 +161,7 @@ jobs:
               commits = [f"Pembaruan build otomatis #{run_num} (commit {short_sha})"]
 
           published_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-          apk_url = f"https://github.com/{repo}/releases/download/latest-debug/RobitIsland-debug.apk"
+          apk_url = f"https://github.com/{repo}/releases/download/latest-debug/RobitIsland-release.apk"
           title = f"Robit Island v{version_name} (Build #{run_num})"
 
           bullets = "\n".join(f"- {c}" for c in commits)
@@ -190,16 +191,16 @@ jobs:
               f.write(
                   f"### {title}\n\n"
                   f"{raw_notes}\n\n"
-                  f"Unduh **RobitIsland-debug.apk** atau perbarui langsung dari dalam aplikasi Robit Island tanpa perlu uninstall."
+                  f"Unduh **RobitIsland-release.apk** atau perbarui langsung dari dalam aplikasi Robit Island tanpa perlu uninstall."
               )
           PY
 
-      - name: Upload Debug APK artifact
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: robit-island-debug-apk
+          name: robit-island-release-apk
           path: |
-            dist/RobitIsland-debug.apk
+            dist/RobitIsland-release.apk
             dist/update-info.json
           if-no-files-found: error
 
@@ -211,15 +212,15 @@ jobs:
           TAG="latest-debug"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete-asset "$TAG" DynamicIsland-debug.apk -y >/dev/null 2>&1 || true
-            gh release upload "$TAG" dist/RobitIsland-debug.apk dist/update-info.json --clobber
+            gh release upload "$TAG" dist/RobitIsland-release.apk dist/RobitIsland-debug.apk dist/update-info.json --clobber
             gh release edit "$TAG" \
               --target "$GITHUB_SHA" \
-              --title "Robit Island Debug APK (Latest)" \
+              --title "Robit Island Release APK (Latest)" \
               --notes-file dist/release-notes.md
           else
-            gh release create "$TAG" dist/RobitIsland-debug.apk dist/update-info.json \
+            gh release create "$TAG" dist/RobitIsland-release.apk dist/RobitIsland-debug.apk dist/update-info.json \
               --target "$GITHUB_SHA" \
               --prerelease \
-              --title "Robit Island Debug APK (Latest)" \
+              --title "Robit Island Release APK (Latest)" \
               --notes-file dist/release-notes.md
           fi
