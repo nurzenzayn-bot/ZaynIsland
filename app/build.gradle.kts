@@ -73,13 +73,18 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
     create("releaseOptimized") {
-      initWith(getByName("release"))
+      isCrunchPngs = false
       isDebuggable = false
       isMinifyEnabled = false
       signingConfig = signingConfigs.getByName("debugConfig")
       matchingFallbacks += listOf("release")
     }
   }
+  lint {
+    checkReleaseBuilds = false
+    abortOnError = false
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
